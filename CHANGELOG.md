@@ -2,6 +2,10 @@
 
 What changed in each version of Wax, as you'd notice it in the app.
 
+## Next version (not released yet)
+
+- **A new logo**: a drop of green wax with a record's grooves pressed in
+
 ## 1.1.3
 
 - **Albums with several discs** show each disc under its own header ("Disc 1", "Disc 2"…), which folds its songs away with a click. Albums whose discs are in folders ("Disc 1", "CD2"…) are one album now, with the cover found one folder up
