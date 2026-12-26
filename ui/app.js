@@ -1663,6 +1663,7 @@ $('#app-menu').onclick = e => {
     { label: 'Library check', act: () => go({ view: 'health' }) },
     { label: 'Find duplicates', act: () => go({ view: 'duplicates' }) },
     { label: 'Import Spotify playlists…', act: () => importSpotify() },
+    { label: 'Import from iTunes or MusicBee…', act: () => importLibrary() },
     ...(S.prefs.lastOrganize?.moves?.length ? [{ label: `Undo last organize (${S.prefs.lastOrganize.moves.length} files)`, act: () => undoOrganize() }] : []),
     { label: 'Sleep timer', sub: sleepItems() },
     '-',

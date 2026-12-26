@@ -22,6 +22,7 @@ mod cue;
 mod desktop;
 mod discord;
 mod discover;
+mod itunes;
 mod library;
 mod lyrics;
 mod online;
@@ -334,6 +335,7 @@ fn main() {
             analysis::track_analysis,
             analysis::start_analysis_scan,
             analysis::stop_analysis_scan,
+            itunes::import_itunes,
             tags::read_tags,
             tags::audio_props,
             library::organize_files,

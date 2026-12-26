@@ -980,3 +980,9 @@ body.kbd-nav :focus-visible { outline: 2px solid var(--green) !important; outlin
 #npfull .nf-viz { position: absolute; left: 8vw; width: 84vw; bottom: 118px; height: 18vh; display: none; pointer-events: none; z-index: 1; opacity: .6; }
 #npfull.viz .nf-viz { display: block; }
 #npfull.viz .nf-body { inset: 0 0 calc(118px + 18vh); }
+
+/* Import from iTunes / MusicBee */
+.imp { margin: 12px 0 6px; }
+.imp-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid #333; }
+.imp-row span { flex: 1; } .imp-row b { color: var(--mut); font-weight: 400; }
+.imp-row .sub { color: var(--mut); font-size: 12px; }

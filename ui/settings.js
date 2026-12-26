@@ -104,6 +104,7 @@ VIEWS.settings = () => {
     ${setRow('M3U playlists', 'Import playlists from other players. To export: right-click a playlist.', `<button class="btn btn-ghost btn-sm" data-action="import-m3u">Import M3U…</button>`)}
     ${setRow('Library check', 'Albums without a cover, songs without lyrics, year, track number or genre, and fixes for all of them.', `<button class="btn btn-ghost btn-sm" data-go="health">Open</button>`)}
     ${setRow('Duplicates', 'The same song in two formats or several copies.', `<button class="btn btn-ghost btn-sm" data-go="duplicates">Find duplicates</button>`)}
+    ${setRow('iTunes and MusicBee', 'Brings your play counts, stars, loved songs and playlists. Pick the library XML: iTunes keeps "iTunes Music Library.xml" in its folder; MusicBee writes one with Preferences → Library → "export the library as iTunes XML".', `<button class="btn btn-ghost btn-sm" data-action="import-library">Import…</button>`)}
     ${setRow('Spotify playlists', `Export them with <span class="lnk" data-action="open-link" data-arg="https://exportify.app">exportify.app</span> (one CSV per playlist) and Wax rebuilds them with your files.`, `<button class="btn btn-ghost btn-sm" data-action="spotify-import">Import CSV…</button>`)}
 
     <h3>Audio output</h3>
