@@ -90,6 +90,12 @@ function savePrefs() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => invoke('save_state', { json: JSON.stringify(S.prefs) }).catch(console.error), 400);
 }
+// Saves right away (closing Wax): nothing changed in the last moments is lost
+function flushPrefs() {
+  clearTimeout(saveTimer);
+  if (typeof sessionSnapshot === 'function') S.prefs.session = sessionSnapshot();
+  return invoke('save_state', { json: JSON.stringify(S.prefs) }).catch(console.error);
+}
 
 // "Disc 1", "CD2", "Disk 3 - Bonus"…: a folder holding one disc of an album
 const DISC_DIR = /^(?:disc|disk|cd)\s*[-_.]?\s*(\d{1,2})(?!\d)/i;
@@ -210,6 +216,12 @@ function buildIndex() {
   if (typeof albumLoudCache !== 'undefined') albumLoudCache.clear();
   comboCache.clear();
   sortCache.arr = null;
+
+  // Stars found in the files' tags (MusicBee, foobar2000, Windows…), for songs not rated in Wax
+  const R = S.prefs.ratings || (S.prefs.ratings = {});
+  let got = 0;
+  for (const t of S.tracks) if (t.rating > 0 && !(t.path in R)) { R[t.path] = t.rating; got++; }
+  if (got) savePrefs();
 
   // 1) Owner artist of each track: its folder (or the tags for loose files)
   const VARIOUS = /^(various artists|various|va)$/i;
@@ -797,6 +809,7 @@ function playTrack(i, autoplay = true, opts = {}) {
   S.prefs.last = t.path;
   savePrefs();
   if (Object.keys(S.prefs.pendingEmbeds || {}).length) flushPendingEmbeds();
+  if (Object.keys(S.prefs.pendingRatings || {}).length) flushPendingRatings();
   updateNowPlaying();
   markPlaying();
   syncNext();
@@ -827,6 +840,50 @@ function togglePlay() {
   audio.paused ? audio.play() : audio.pause();
 }
 function refreshQueueView() { if (route.view === 'queue') rerender(); }
+
+/* The session: what was playing, where it was started from, the queue and the position.
+   It comes back on the next start, paused. Long lists (a whole library) aren't kept. */
+const SESSION_MAX = 1500;
+function sessionSnapshot() {
+  if (P.current < 0 || !S.tracks[P.current] || Party.guest) return S.prefs.session || null;
+  const path = i => S.tracks[i]?.path;
+  const keep = P.ctx.length <= SESSION_MAX;
+  return {
+    path: path(P.current), time: Math.floor(audio.currentTime || 0),
+    ctx: keep ? P.ctx.map(path) : null, order: keep ? P.order : null, pos: P.pos,
+    upNext: P.upNext.filter(i => typeof i === 'number').map(path).filter(Boolean).slice(0, SESSION_MAX),
+    route: P.ctxRoute, autoDJ: !!P.autoDJ,
+  };
+}
+let sessionTick = 0;
+audio.addEventListener('pause', () => { if (P.current >= 0) { S.prefs.session = sessionSnapshot(); savePrefs(); } });
+audio.addEventListener('timeupdate', () => {
+  if (Date.now() - sessionTick < 30000 || P.current < 0) return;
+  sessionTick = Date.now(); S.prefs.session = sessionSnapshot(); savePrefs();
+});
+function restoreSession() {
+  const ss = S.prefs.session;
+  const at = p => S.byPath.get(p);
+  const cur = ss?.path != null ? at(ss.path) : (S.prefs.last ? at(S.prefs.last) : undefined);
+  if (cur === undefined) return false;
+  const ctx = ss?.ctx?.map(at);
+  if (ctx && ctx.every(i => i !== undefined) && ctx.includes(cur) && ss.order?.length === ctx.length) {
+    P.ctx = ctx; P.order = ss.order.slice(); P.pos = Math.min(Math.max(0, ss.pos), P.order.length - 1);
+    if (P.ctx[P.order[P.pos]] !== cur) P.pos = Math.max(0, P.order.indexOf(P.ctx.indexOf(cur)));
+    P.ctxRoute = ss.route || null; P.autoDJ = !!ss.autoDJ;
+  } else {
+    // The list changed (songs moved or removed) or was too long: the song's album
+    const a = S.albumMap.get(albumKeyOf(S.tracks[cur]));
+    P.ctx = a.tracks.slice(); P.ctxRoute = { view: 'album', arg: a.key };
+    buildOrder(P.ctx.indexOf(cur));
+  }
+  P.upNext = (ss?.upNext || []).map(at).filter(i => i !== undefined);
+  const t = S.tracks[cur];
+  const time = ss?.path === t.path && ss.time > 2 && ss.time < (t.duration || 0) - 5 ? ss.time : 0;
+  playTrack(cur, false, { startAt: time });
+  if (time) { tCur.textContent = fmt(time); }
+  return true;
+}
 
 // The engine moved on to the preloaded track by itself: update the state without reloading audio
 audio.addEventListener('advanced', e => {
@@ -1757,7 +1814,7 @@ $('#app-menu').onclick = e => {
     { label: S.prefs.bigCover ? 'Shrink cover art' : 'Enlarge cover art', act: () => setBigCover(!S.prefs.bigCover) },
     { label: 'Settings', act: () => go({ view: 'settings' }) },
     '-',
-    { label: 'Exit', act: () => invoke('show_main_window').then(() => appWin.close()) },
+    { label: 'Exit', act: () => flushPrefs().then(() => invoke('show_main_window')).then(() => appWin.close()) },
   ]);
 };
 
@@ -1986,6 +2043,7 @@ VIEWS.settings = () => {
 
     <h3>Library</h3>
     ${setRow('Music folders', `${plural(p.folders.length, 'folder', 'folders')} · ${plural(S.tracks.length, 'song', 'songs')}`, `<button class="btn btn-ghost btn-sm" data-go="local">Manage</button>`)}
+    ${setRow('Save ratings in the files', 'Your stars also go into the songs\' tags (MP3, FLAC, OGG), so MusicBee, foobar2000, Windows and your phone show them. Stars already in your files are read either way.', sw('writeRatings', false))}
     ${setRow('Detect new music automatically', 'Adds whatever you copy, move or delete in your folders to the library, without refreshing by hand.', sw('watchFolders', true))}
     ${setRow('Organize files', `Pattern used to rename and move: <code>${esc(p.organizePattern || DEFAULT_PATTERN)}</code>`, `<select class="sel" data-pattern-pick>${patternOptions(p.organizePattern || DEFAULT_PATTERN)}</select> <button class="btn btn-ghost btn-sm" data-action="organize-pattern">Edit patterns…</button> <button class="btn btn-ghost btn-sm" data-action="organize-all">Organize library…</button>`)}
     ${setRow('M3U playlists', 'Import playlists from other players. To export: right-click a playlist.', `<button class="btn btn-ghost btn-sm" data-action="import-m3u">Import M3U…</button>`)}
@@ -2072,6 +2130,7 @@ function applyPref(key) {
       syncNext(); break;
     case 'normalize': case 'preamp': albumLoudCache.clear(); syncNext(); break;
     case 'watchFolders': watchFolders(); break;
+    case 'writeRatings': if (S.prefs.writeRatings) writeRatingsToFiles(Object.entries(S.prefs.ratings || {}).filter(([p, n]) => n > 0 && S.byPath.has(p)).map(([path, stars]) => ({ path, stars })), true); break;
     case 'fetchCovers': case 'saveCovers': coverP.clear(); break;
     case 'fetchArtistImages': artistP.clear(); break;
     case 'lfGenres': if (S.prefs.lfGenres) fetchArtistTags(); buildIndex(); rerender(); break;
@@ -2421,7 +2480,10 @@ async function importM3U() {
 }
 
 /* ───────────── Window / user menu ───────────── */
-$('#w-close').onclick = () => S.prefs.closeToTray ? invoke('hide_main') : appWin.close();
+$('#w-close').onclick = () => S.prefs.closeToTray ? (flushPrefs(), invoke('hide_main')) : flushPrefs().then(() => appWin.close());
+// Exit from the tray: Rust waits a moment for this before quitting
+TAURI.event.listen('before-quit', () => flushPrefs().then(() => invoke('quit_app')));
+addEventListener('pagehide', () => { flushPrefs(); });
 $('#user-menu').onclick = e => {
   const r = e.currentTarget.getBoundingClientRect();
   openMenu(r.left, r.bottom + 4, [
@@ -2461,13 +2523,7 @@ const extrasLoaded = new Promise(r => { extrasReady = r; });
   document.body.classList.toggle('big-cover', !!S.prefs.bigCover);
   if (S.prefs.sbMini) setSidebarMini(true);
 
-  const last = S.prefs.last && S.byPath.get(S.prefs.last);
-  if (last !== undefined && last !== null) {
-    const a = S.albumMap.get(albumKeyOf(S.tracks[last]));
-    P.ctx = a.tracks.slice(); P.ctxRoute = { view: 'album', arg: a.key };
-    buildOrder(P.ctx.indexOf(last));
-    playTrack(last, false);
-  } else updateNowPlaying();
+  if (!restoreSession()) updateNowPlaying();
   syncPlayButton();
 
   go({ view: S.tracks.length ? 'browse' : 'local' });
@@ -2478,5 +2534,7 @@ const extrasLoaded = new Promise(r => { extrasReady = r; });
   if (S.prefs.lfGenres) fetchArtistTags();
   discordSync();
   // Library saved by an older version (without genres/ReplayGain): rescan
-  if (S.prefs.folders.length && (!S.tracks.length || !('genres' in S.tracks[0]))) rescan({ quiet: S.tracks.length > 0 });
+  // …or without the stars of the tags (read once)
+  const first = S.tracks.find(t => !t.cue);
+  if (S.prefs.folders.length && (!S.tracks.length || !('genres' in S.tracks[0]) || (first && !('rating' in first)))) rescan({ quiet: S.tracks.length > 0 });
 })();

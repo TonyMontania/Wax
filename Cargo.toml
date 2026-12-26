@@ -13,6 +13,8 @@ tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 lofty = "0.22"
+# OPUS in the audio engine (pure Rust)
+opus-decoder = "0.1"
 walkdir = "2"
 rayon = "1"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "bmp", "gif"] }

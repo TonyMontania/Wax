@@ -179,6 +179,7 @@ pub fn read_sheet(cue: &Path, added: u64, size: u64) -> (Vec<Track>, Vec<PathBuf
             genres: if sh.genre.is_empty() { Vec::new() } else { vec![sh.genre.clone()] },
             rg: None,
             size,
+            rating: Some(0),
             cue: Some(CueRef { file: file.to_string_lossy().into_owned(), start_ms: start, end_ms: end }),
         });
     }

@@ -55,7 +55,15 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
                 let _ = app.emit("media-key", e.id.as_ref());
             }
             "show" => show_main(app),
-            "quit" => app.exit(0),
+            "quit" => {
+                // The window saves the session first (it calls quit_app); if it doesn't answer, quit anyway
+                let _ = app.emit("before-quit", ());
+                let h = app.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_millis(1500));
+                    h.exit(0);
+                });
+            }
             _ => {}
         })
         .on_tray_icon_event(|tray, e| {

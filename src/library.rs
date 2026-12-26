@@ -57,6 +57,9 @@ pub struct Track {
     pub rg: Option<ReplayGain>,
     #[serde(default)]
     pub size: u64,
+    /// Stars (0–5) found in the file's tags; None = read by a version that didn't look for them
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rating: Option<u8>,
     /// Track of a CUE sheet: `path` is virtual (`sheet.cue#NN`), this points at the audio.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cue: Option<CueRef>,
@@ -92,6 +95,7 @@ pub fn read_track(path: &Path) -> Track {
         genres: Vec::new(),
         rg: None,
         size,
+        rating: None,
         cue: None,
     };
 
@@ -156,7 +160,9 @@ pub fn read_track(path: &Path) -> Track {
             if rg.track.is_some() || rg.album.is_some() {
                 t.rg = Some(rg);
             }
+            t.rating = Some(if file.file_type() == lofty::file::FileType::Mpeg { crate::tags::mp3_rating(path).unwrap_or(0) } else { crate::tags::rating_of(tag) });
         }
+        t.rating.get_or_insert(0);
     }
 
     if t.artist.is_empty() {
@@ -213,7 +219,8 @@ fn scan(folders: &[String], prev: Vec<Track>) -> Vec<Track> {
             let key = p.to_string_lossy();
             if let Some(old) = prev.get(key.as_ref()) {
                 let (mt, sz) = file_meta(p);
-                if old.size != 0 && old.size == sz && old.added == mt {
+                // (tracks cached before ratings were read are read once more)
+                if old.size != 0 && old.size == sz && old.added == mt && old.rating.is_some() {
                     return old.clone();
                 }
             }
@@ -309,22 +316,8 @@ pub(crate) fn set_multi(tag: &mut Tag, key: ItemKey, values: &[String]) {
 /// Opens the file's main tag (creating it if needed), lets `f` change it and saves it,
 /// keeping the file's modification date (the library sorts "added" by it).
 fn with_tag(path: &str, f: impl FnOnce(&mut Tag) -> Result<(), String>) -> Result<Track, String> {
-    let p = Path::new(path);
-    let mtime = fs::metadata(p).and_then(|m| m.modified()).ok();
-    let mut file = lofty::read_from_path(p).map_err(|e| e.to_string())?;
-    if file.primary_tag().is_none() {
-        let tt = file.primary_tag_type();
-        file.insert_tag(Tag::new(tt));
-    }
-    let tag = file.primary_tag_mut().ok_or("Couldn't create the tag")?;
-    f(tag)?;
-    tag.save_to_path(p, WriteOptions::default()).map_err(|e| e.to_string())?;
-    if let Some(t) = mtime {
-        if let Ok(f) = fs::File::options().write(true).open(p) {
-            let _ = f.set_modified(t);
-        }
-    }
-    Ok(read_track(p))
+    crate::tags::edit_tag(path, f)?;
+    Ok(read_track(Path::new(path)))
 }
 
 fn apply_update(u: &TagUpdate) -> Result<Track, String> {
@@ -460,6 +453,33 @@ pub async fn write_replaygain(app: AppHandle, items: Vec<RgWrite>) -> Result<Tag
             }
             if n % 10 == 0 || n + 1 == total {
                 let _ = app.emit("batch-progress", Progress { kind: "rg", done: n + 1, total });
+            }
+        }
+        update_cache(&tracks);
+        TagResult { tracks, errors }
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/* ───────────── Ratings in the files ───────────── */
+
+#[derive(Deserialize)]
+pub struct RatingWrite {
+    path: String,
+    stars: u8,
+}
+
+/// Writes Wax's ratings into the files (POPM in MP3, RATING / FMPS_RATING in FLAC and OGG),
+/// so MusicBee, foobar2000, Windows and phones show them too.
+#[tauri::command]
+pub async fn write_ratings(items: Vec<RatingWrite>) -> Result<TagResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let (mut tracks, mut errors) = (Vec::new(), Vec::new());
+        for it in &items {
+            match crate::tags::write_rating(&it.path, it.stars) {
+                Ok(()) => tracks.push(read_track(Path::new(&it.path))),
+                Err(e) => errors.push(format!("{}: {e}", file_name(&it.path))),
             }
         }
         update_cache(&tracks);

@@ -3,10 +3,10 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use lofty::config::{ParseOptions, WriteOptions};
+use lofty::config::ParseOptions;
 use lofty::file::TaggedFileExt;
 use lofty::probe::Probe;
-use lofty::tag::{ItemKey, Tag, TagExt};
+use lofty::tag::ItemKey;
 use serde::{Deserialize, Serialize};
 
 use crate::{data_dir, file_name, http};
@@ -195,23 +195,13 @@ pub async fn get_lyrics(path: String, title: String, artist: String, album: Stri
 /// Embeds the lyrics in the file's tags (USLT in MP3, LYRICS in FLAC/OGG, ©lyr in M4A),
 /// keeping the modification time so the "Added" date doesn't change.
 fn embed_lyrics(path: &Path, text: &str) -> Result<(), String> {
-    let mtime = fs::metadata(path).and_then(|m| m.modified()).ok();
-    let mut file = lofty::read_from_path(path).map_err(|e| e.to_string())?;
-    if file.primary_tag().is_none() {
-        let tag_type = file.primary_tag_type();
-        file.insert_tag(Tag::new(tag_type));
-    }
-    let tag = file.primary_tag_mut().ok_or("Couldn't create the tag")?;
-    if !tag.insert_text(ItemKey::Lyrics, text.to_string()) {
-        return Err("This format doesn't support embedded lyrics".into());
-    }
-    tag.save_to_path(path, WriteOptions::default()).map_err(|e| e.to_string())?;
-    if let Some(t) = mtime {
-        if let Ok(f) = fs::File::options().write(true).open(path) {
-            let _ = f.set_modified(t);
+    crate::tags::edit_tag(&path.to_string_lossy(), |tag| {
+        if tag.insert_text(ItemKey::Lyrics, text.to_string()) {
+            Ok(())
+        } else {
+            Err("This format doesn't support embedded lyrics".into())
         }
-    }
-    Ok(())
+    })
 }
 
 #[tauri::command]

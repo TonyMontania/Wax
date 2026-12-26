@@ -25,7 +25,7 @@ below and opens each app for 15 seconds as a smoke test:
 alphabetically and Wax 1.0.0's updater takes the first file that fits its kind of install
 without looking at the processor, so the x64 file has to come first (`amd64` < `arm64`).
 
-If Windows signing is set up (below), use the `…-signed` artifacts for Windows.
+Windows builds are unsigned for now; if signing is ever set up (below), use the `…-signed` artifacts.
 
 ## 3. Publish
 
@@ -34,12 +34,18 @@ the SHA-256 GitHub publishes for every release file (it shows in the release's f
 won't install a file without one.
 
 ```bash
-gh release create v<version> release/* --title "Wax <version>" --notes-file notes.md
+gh release create v<version> release/* --draft --title "Wax <version>" --notes-file notes.md
+```
+
+Check the draft (12 files, each digest matching the local file's SHA-256), then publish it:
+
+```bash
+gh release edit v<version> --draft=false --latest
 ```
 
 Commits and releases carry only the maintainer's name.
 
-## Windows code signing (SignPath)
+## Windows code signing (optional, not set up)
 
 Unsigned Windows builds show a SmartScreen warning. [SignPath Foundation](https://signpath.org)
 signs open-source projects for free:

@@ -8,6 +8,11 @@ What changed in each version of Wax, as you'd notice it in the app.
 - **A full tag editor**, like Mp3tag: every field (composer, comment, label, ISRC, BPM, credits, sorting…), the files' own extra fields, the embedded cover (replace or remove), the format and quality of each file, and a table to edit each song on its own. Several songs at once keep each one's value where they differ. Actions: number the tracks, replace text (also with regular expressions), fix capitalization, tags from file names, **rename files from their tags**, MusicBrainz
 - **Sync lyrics**, like LRCGET: play the song and press Enter as each line starts; nudge times, edit, add or remove lines, then save the `.lrc` (the song's own `.lrc` is rewritten where it is) and embed it if you want. From the lyrics panel or right-click a song → Sync lyrics
 - **No more "Various Artists"**: an album with guests shows the artist of its folder
+- **Wax picks up where you left it**: the song, the position in it, the list it was playing from and your queue come back when you open Wax again
+- Settings are saved right away when you close Wax (a change made just before closing could be lost)
+- **OPUS files play in Wax's own audio engine**: equalizer, AutoEQ, crossfeed, crossfade, gapless and exclusive mode work with them too
+- **Ratings in your files**: stars set in MusicBee, foobar2000 or Windows show up in Wax; turn on Settings → Save ratings in the files and Wax's stars go into the songs' tags too (MP3, FLAC, OGG)
+- Editing an MP3's tags no longer drops what Wax doesn't use (ratings from other programs, private data) or all but the last of several genres or artists
 - **Album folders right inside a music folder** (soundtracks, compilations) are one artist and one album, named after the folder, even when each song credits different people in its album-artist tag ("Written by: …")
 
 ## 1.1.3

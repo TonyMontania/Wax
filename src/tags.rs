@@ -67,6 +67,7 @@ fn hidden(k: &ItemKey) -> bool {
             | ItemKey::RecordingDate
             | ItemKey::TrackArtists
             | ItemKey::IntegerBpm
+            | ItemKey::Popularimeter
             | ItemKey::Lyrics
             | ItemKey::ReplayGainAlbumGain
             | ItemKey::ReplayGainAlbumPeak
@@ -249,6 +250,177 @@ pub struct FieldEdits {
     pub cover: Option<String>,
 }
 
+/* ───────────── Ratings ─────────────
+MP3: the POPM frame as Windows Media Player writes it (what Windows, MusicBee and foobar2000
+read): 1, 64, 128, 196, 255. FLAC / OGG: RATING on a 0–100 scale and FMPS_RATING (0–1). */
+const POPM_EMAIL: &[u8] = b"Windows Media Player 9 Series";
+
+/// Stars (0–5) in the tag, whatever program wrote them
+pub fn rating_of(tag: &Tag) -> u8 {
+    // (in Vorbis comments lofty files RATING under Popularimeter, as text)
+    let num = |k: &str| tag.get_string(&ItemKey::from_key(tag.tag_type(), k)).and_then(|s| s.trim().parse::<f32>().ok());
+    if let Some(f) = num("FMPS_RATING").filter(|f| (0.0..=1.0).contains(f)) {
+        return (f * 5.0).round() as u8;
+    }
+    match num("RATING") {
+        // 1–5 (foobar2000) or 0–100 (MusicBee, Mp3tag)
+        Some(r) if r <= 5.0 => r.round() as u8,
+        Some(r) if r <= 100.0 => (r / 20.0).round() as u8,
+        _ => 0,
+    }
+}
+
+pub fn set_rating(tag: &mut Tag, stars: u8) -> Result<(), String> {
+    let stars = stars.min(5);
+    match tag.tag_type() {
+        // MP3: see write_rating (lofty's generic tag can't write POPM)
+        TagType::Id3v2 => return Err("ID3v2 ratings go through write_rating".into()),
+        TagType::VorbisComments | TagType::Ape => {
+            for (k, v) in [("RATING", (stars as u32 * 20).to_string()), ("FMPS_RATING", format!("{:.1}", stars as f32 / 5.0))] {
+                let key = ItemKey::from_key(tag.tag_type(), k);
+                tag.remove_key(&key);
+                if stars > 0 {
+                    tag.push(TagItem::new(key, ItemValue::Text(v)));
+                }
+            }
+        }
+        _ => return Err("this file type has no common place for ratings".into()),
+    }
+    Ok(())
+}
+
+/* ───────────── Saving ─────────────
+An MP3 is saved through its own ID3v2 tag, split into lofty's generic part (what Wax edits)
+and the rest, then merged back. Saving the generic tag alone would drop the frames lofty
+doesn't map (POPM ratings from MusicBee or Windows, PRIV, GEOB, RVA2…) and keep only the
+last of several values (genres, artists, composers). */
+
+fn is_mpeg(p: &Path) -> bool {
+    Probe::open(p).ok().and_then(|x| x.guess_file_type().ok()).and_then(|x| x.file_type()) == Some(lofty::file::FileType::Mpeg)
+}
+
+/// Several values of one field become one "A\0B" item (ID3v2.4's separator). lofty's merge
+/// joins them too, but can shuffle their order on the way.
+fn join_multi(tag: &mut Tag) {
+    let mut keys: Vec<ItemKey> = Vec::new();
+    for it in tag.items() {
+        if matches!(it.value(), ItemValue::Text(_)) && !keys.contains(it.key()) && tag.get_strings(it.key()).nth(1).is_some() {
+            keys.push(it.key().clone());
+        }
+    }
+    for k in keys {
+        let joined = tag.get_strings(&k).collect::<Vec<_>>().join("\0");
+        tag.remove_key(&k);
+        tag.push(TagItem::new(k, ItemValue::Text(joined)));
+    }
+}
+
+/// Opens the MP3's ID3v2 tag, lets `f` change it and saves it.
+fn edit_id3v2(p: &Path, f: impl FnOnce(&mut lofty::id3::v2::Id3v2Tag) -> Result<(), String>) -> Result<(), String> {
+    use lofty::config::WriteOptions;
+    use lofty::tag::TagExt;
+    let old = read_id3v2(p).ok_or("Couldn't read the MP3's tag")?.unwrap_or_default();
+    // Text frames are written as UTF-8: lofty writes a UTF-16 frame holding several values
+    // ("A\0B", ID3v2.4) with only the last one
+    let mut id3 = lofty::id3::v2::Id3v2Tag::new();
+    id3.set_flags(*old.flags());
+    for mut fr in old {
+        if let lofty::id3::v2::Frame::Text(t) = &mut fr {
+            t.encoding = lofty::TextEncoding::UTF8;
+        }
+        id3.insert(fr);
+    }
+    f(&mut id3)?;
+    id3.save_to_path(p, WriteOptions::default()).map_err(|e| e.to_string())
+}
+
+/// The MP3's ID3v2 tag (Some(None): the file has none)
+fn read_id3v2(p: &Path) -> Option<Option<lofty::id3::v2::Id3v2Tag>> {
+    let mut fh = fs::File::open(p).ok()?;
+    let mut mp3 = <lofty::mpeg::MpegFile as AudioFile>::read_from(&mut fh, ParseOptions::new().read_properties(false)).ok()?;
+    Some(mp3.id3v2_mut().map(std::mem::take))
+}
+
+/// Opens the file's main tag (creating it if needed), lets `f` change it and saves it, keeping
+/// whatever Wax doesn't know and the file's modification date (the library sorts "added" by it).
+pub fn edit_tag(path: &str, f: impl FnOnce(&mut Tag) -> Result<(), String>) -> Result<(), String> {
+    use lofty::config::WriteOptions;
+    use lofty::tag::{MergeTag, SplitTag, TagExt};
+    let p = Path::new(path);
+    let mtime = fs::metadata(p).and_then(|m| m.modified()).ok();
+    if is_mpeg(p) {
+        edit_id3v2(p, |id3| {
+            let (rest, mut tag) = std::mem::take(id3).split_tag();
+            let r = f(&mut tag);
+            join_multi(&mut tag);
+            *id3 = rest.merge_tag(tag);
+            r
+        })?;
+    } else {
+        let mut file = lofty::read_from_path(p).map_err(|e| e.to_string())?;
+        if file.primary_tag().is_none() {
+            let tt = file.primary_tag_type();
+            file.insert_tag(Tag::new(tt));
+        }
+        let tag = file.primary_tag_mut().ok_or("Couldn't create the tag")?;
+        f(tag)?;
+        tag.save_to_path(p, WriteOptions::default()).map_err(|e| e.to_string())?;
+    }
+    if let Some(t) = mtime {
+        if let Ok(f) = fs::File::options().write(true).open(p) {
+            let _ = f.set_modified(t);
+        }
+    }
+    Ok(())
+}
+
+/// Stars in an MP3's POPM frame (lofty keeps it out of the generic tag)
+pub fn mp3_rating(path: &Path) -> Option<u8> {
+    use lofty::id3::v2::{Frame, FrameId};
+    let mut fh = fs::File::open(path).ok()?;
+    let mp3 = <lofty::mpeg::MpegFile as AudioFile>::read_from(&mut fh, ParseOptions::new().read_properties(false).read_cover_art(false)).ok()?;
+    let popm = FrameId::Valid(std::borrow::Cow::Borrowed("POPM"));
+    match mp3.id3v2()?.get(&popm)? {
+        Frame::Popularimeter(f) => Some(stars_of_popm(f.rating)),
+        _ => None,
+    }
+}
+
+fn stars_of_popm(r: u8) -> u8 {
+    match r {
+        0 => 0,
+        1..=31 => 1,
+        32..=95 => 2,
+        96..=159 => 3,
+        160..=223 => 4,
+        _ => 5,
+    }
+}
+
+/// Writes the stars into a file: POPM for MP3, RATING / FMPS_RATING for FLAC and OGG.
+pub fn write_rating(path: &str, stars: u8) -> Result<(), String> {
+    use lofty::id3::v2::{Frame, FrameId, PopularimeterFrame};
+    let p = Path::new(path);
+    if !is_mpeg(p) {
+        return edit_tag(path, |tag| set_rating(tag, stars));
+    }
+    let mtime = fs::metadata(p).and_then(|m| m.modified()).ok();
+    edit_id3v2(p, |id3| {
+        let _ = id3.remove(&FrameId::Valid(std::borrow::Cow::Borrowed("POPM"))).count();
+        if stars > 0 {
+            let byte = [0u8, 1, 64, 128, 196, 255][stars.min(5) as usize];
+            id3.insert(Frame::Popularimeter(PopularimeterFrame::new(String::from_utf8_lossy(POPM_EMAIL).into_owned(), byte, 0)));
+        }
+        Ok(())
+    })?;
+    if let Some(t) = mtime {
+        if let Ok(f) = fs::File::options().write(true).open(p) {
+            let _ = f.set_modified(t);
+        }
+    }
+    Ok(())
+}
+
 fn split_multi(v: &str) -> Vec<String> {
     v.split(';').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect()
 }
@@ -332,8 +504,6 @@ pub fn apply_fields(tag: &mut Tag, e: &FieldEdits) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lofty::config::WriteOptions;
-    use lofty::tag::TagExt;
 
     /// Every editor field, a custom field and a cover survive a round trip in FLAC, MP3 and M4A
     #[test]
@@ -346,12 +516,6 @@ mod tests {
         for name in ["a.flac", "b.mp3", "c.m4a"] {
             let path = dir.join(name);
             fs::copy(Path::new("tests/fixtures").join(name), &path).unwrap();
-            let mut file = lofty::read_from_path(&path).unwrap();
-            if file.primary_tag().is_none() {
-                let tt = file.primary_tag_type();
-                file.insert_tag(Tag::new(tt));
-            }
-            let tag = file.primary_tag_mut().unwrap();
             let edits = FieldEdits {
                 fields: [("composer", "Alex Turner; Jamie Cook"), ("year", "2013-09-09"), ("trackTotal", "12"), ("label", "Domino"), ("bpm", "92")]
                     .into_iter()
@@ -360,8 +524,7 @@ mod tests {
                 extra: vec![],
                 cover: Some(img.to_string_lossy().into_owned()),
             };
-            apply_fields(tag, &edits).unwrap();
-            tag.save_to_path(&path, WriteOptions::default()).unwrap();
+            edit_tag(&path.to_string_lossy(), |tag| apply_fields(tag, &edits)).unwrap();
 
             let back = read_one(&path.to_string_lossy());
             assert!(back.error.is_none(), "{name}: {:?}", back.error);
@@ -375,14 +538,29 @@ mod tests {
             assert_eq!((cover.width, cover.height), (40, 30), "{name}");
 
             // Removing the cover and a field
-            let mut file = lofty::read_from_path(&path).unwrap();
-            let tag = file.primary_tag_mut().unwrap();
             let edits = FieldEdits { fields: [("label".to_string(), String::new())].into(), extra: vec![], cover: Some("remove".into()) };
-            apply_fields(tag, &edits).unwrap();
-            tag.save_to_path(&path, WriteOptions::default()).unwrap();
+            edit_tag(&path.to_string_lossy(), |tag| apply_fields(tag, &edits)).unwrap();
             let back = read_one(&path.to_string_lossy());
             assert!(back.cover.is_none() && back.pictures == 0, "{name}");
             assert!(!back.fields.contains_key("label"), "{name}");
+
+            // Ratings: written and read back (MP3 POPM, FLAC RATING); MP4 has no common place
+            let r = write_rating(&path.to_string_lossy(), 4);
+            if name.ends_with(".m4a") {
+                assert!(r.is_err());
+                continue;
+            }
+            r.unwrap();
+            let file = lofty::read_from_path(&path).unwrap();
+            let stars = if name.ends_with(".mp3") { mp3_rating(&path).unwrap_or(0) } else { rating_of(file.primary_tag().unwrap()) };
+            assert_eq!(stars, 4, "{name}");
+            // Editing other fields afterwards keeps the rating (MP3: the POPM frame survives)
+            edit_tag(&path.to_string_lossy(), |tag| apply_fields(tag, &FieldEdits { fields: [("mood".to_string(), "Calm".to_string())].into(), ..Default::default() })).unwrap();
+            let file = lofty::read_from_path(&path).unwrap();
+            let stars = if name.ends_with(".mp3") { mp3_rating(&path).unwrap_or(0) } else { rating_of(file.primary_tag().unwrap()) };
+            assert_eq!(stars, 4, "{name} after another edit");
+            // …and the other fields are still there
+            assert_eq!(read_one(&path.to_string_lossy()).fields.get("composer").map(String::as_str), Some("Alex Turner; Jamie Cook"), "{name}");
         }
     }
 }

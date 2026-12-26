@@ -337,7 +337,7 @@ impl SymSource {
         let track = format.tracks().iter().find(|t| t.codec_params.codec != CODEC_TYPE_NULL).ok_or("The file has no audio")?;
         let track_id = track.id;
         let params = track.codec_params.clone();
-        let decoder = symphonia::default::get_codecs().make(&params, &DecoderOptions::default()).map_err(|e| format!("Unsupported codec: {e}"))?;
+        let decoder = crate::opus::codecs().make(&params, &DecoderOptions::default()).map_err(|e| format!("Unsupported codec: {e}"))?;
         let dur = match (params.time_base, params.n_frames) {
             (Some(tb), Some(n)) => {
                 let t = tb.calc_time(n);
@@ -1588,11 +1588,21 @@ mod tests {
 
     #[test]
     fn loudness_and_opus() {
-        for f in ["a.flac", "b.mp3", "c.m4a"] {
+        for f in ["a.flac", "b.mp3", "c.m4a", "d.opus"] {
             let l = analyze_loudness(&format!("{}/{f}", dir())).unwrap();
             println!("{f}: {:.1} LUFS, peak {:.3}", l.lufs, l.peak);
             assert!(l.lufs < -5.0 && l.lufs > -40.0);
         }
-        println!("opus in the engine: {:?}", open_voice(&spec(9, "d.opus", 0), 44100, 0).err());
+        // OPUS plays in the engine (opus.rs), gapless: the 3 s tone lasts 3 s
+        assert!(open_voice(&spec(9, "d.opus", 0), 44100, 0).is_ok());
+        let mut src = SymSource::open(&format!("{}/d.opus", dir())).unwrap();
+        let (rate, ch) = (src.rate, src.channels.max(1) as usize);
+        let mut n = 0usize;
+        while src.next().is_some() {
+            n += 1;
+        }
+        let secs = n as f64 / ch as f64 / rate as f64;
+        println!("opus: {secs:.3} s at {rate} Hz, {ch} ch");
+        assert!((secs - 3.0).abs() < 0.03, "{secs}");
     }
 }

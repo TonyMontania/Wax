@@ -296,8 +296,35 @@ const ratingOf = p => S.prefs.ratings?.[p] || 0;
 const starsHtml = p => { const r = ratingOf(p); return `<div class="c rt${r ? ' has' : ''}">${[1, 2, 3, 4, 5].map(n => `<span data-star="${n}" class="${n <= r ? 'on' : ''}">${ic('star', 11)}</span>`).join('')}</div>`; };
 function setRating(idxs, n) {
   const r = S.prefs.ratings || (S.prefs.ratings = {});
-  for (const i of idxs) { const p = S.tracks[i]?.path; if (!p) continue; if (n) r[p] = n; else delete r[p]; }
+  // A cleared rating stays as 0, so stars in the file's tags don't come back on their own
+  const paths = idxs.map(i => S.tracks[i]).filter(t => t).map(t => t.path);
+  for (const p of paths) r[p] = n;
   savePrefs(); paintRows(true);
+  if (S.prefs.writeRatings) writeRatingsToFiles(paths.filter(p => !p.includes('.cue#')).map(path => ({ path, stars: n })));
+}
+/* Ratings into the files' tags. The song that's playing is written when it changes
+   (rewriting a file while it plays can make the sound stop). */
+async function writeRatingsToFiles(items, all = false) {
+  const cur = S.tracks[P.current]?.path;
+  const pend = S.prefs.pendingRatings || (S.prefs.pendingRatings = {});
+  const now = [];
+  for (const it of items) { if (it.path === cur) pend[it.path] = it.stars; else { delete pend[it.path]; now.push(it); } }
+  savePrefs();
+  if (!now.length) return;
+  if (all) toast(`Saving ${plural(now.length, 'rating', 'ratings')} in the files…`, 30000);
+  try {
+    const r = await invoke('write_ratings', { items: now });
+    // Only the stars and the size changed: no need to rebuild the library
+    for (const t of r.tracks) { const o = S.tracks[S.byPath.get(t.path)]; if (o) { o.rating = t.rating; o.size = t.size; o.added = t.added; } }
+    if (r.errors.length && (all || r.errors.length === now.length)) toast(`${r.errors.length} couldn't be saved: ${r.errors[0]}`, 5000);
+    else if (all) toast(plural(r.tracks.length, 'rating saved in its file', 'ratings saved in their files'));
+  } catch (e) { toast("Couldn't save the rating in the file: " + e, 4000); }
+}
+function flushPendingRatings() {
+  const cur = S.tracks[P.current]?.path;
+  const items = Object.entries(S.prefs.pendingRatings || {}).filter(([p]) => p !== cur && S.byPath.has(p)).map(([path, stars]) => ({ path, stars }));
+  for (const [p] of Object.entries(S.prefs.pendingRatings || {})) if (p !== cur) delete S.prefs.pendingRatings[p];
+  if (items.length) writeRatingsToFiles(items);
 }
 view.addEventListener('click', e => {
   const st = e.target.closest('[data-star]'); if (!st) return;

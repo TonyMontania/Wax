@@ -24,6 +24,7 @@ mod discover;
 mod library;
 mod lyrics;
 mod online;
+mod opus;
 mod party;
 mod player;
 mod tags;
@@ -325,6 +326,7 @@ fn main() {
             library::load_library,
             library::scan_folders,
             library::write_tags,
+            library::write_ratings,
             tags::read_tags,
             library::organize_files,
             library::export_m3u,
