@@ -371,6 +371,8 @@ fn main() {
             player::audio_volume,
             player::audio_speed,
             player::audio_music_end,
+            player::audio_scope,
+            player::audio_spectrum,
             player::audio_rate,
             player::audio_eq,
             player::audio_stop,

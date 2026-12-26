@@ -9,6 +9,7 @@ What changed in each version of Wax, as you'd notice it in the app.
 - **Sync lyrics**, like LRCGET: play the song and press Enter as each line starts; nudge times, edit, add or remove lines, then save the `.lrc` (the song's own `.lrc` is rewritten where it is) and embed it if you want. From the lyrics panel or right-click a song → Sync lyrics
 - **No more "Various Artists"**: an album with guests shows the artist of its folder
 - **Smart playlists**: a playlist that fills itself from a rule (genre, years, stars, plays, date added, length, format…), with an order and a size; they follow your library as it changes. Make one from the sidebar (right-click → New smart playlist), from a preset (Most played, Recently added, Top rated, Never played…) or from a search
+- **Visualizer**: the spectrum of what's playing, in the cover's color, in the full-screen Now playing (its button next to the lyrics one)
 - **Smart crossfade**: crossfades start where the music ends, not after the silence at the end of a song (each song is analyzed the first time it plays)
 - **Tempo and key**: Settings → Playback → Analyze tempo and key finds each song's BPM and key (with its Camelot code, for mixing). Show them as columns in Songs, sort by them, and search with `bpm:120-130` or `key:8A`
 - **Waveform seek bar** (Settings → Playback): the seek bar takes the shape of the song

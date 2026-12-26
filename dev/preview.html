@@ -88,6 +88,8 @@
     audio_props: ({ path }) => /\.flac$/i.test(path) ? { format: 'Flac', bitrate: 2100, sampleRate: 96000, bitDepth: 24, channels: 2, duration: 240, size: 6e7 } : { format: 'Mpeg', bitrate: 320, sampleRate: 44100, bitDepth: 0, channels: 2, duration: 240, size: 9e6 },
     audio_rate: () => 48000,
     load_analysis: () => ({}),
+    audio_scope: () => null,
+    audio_spectrum: ({ bands }) => Array.from({ length: bands }, (_, i) => Math.max(0, Math.round(200 - i * 2 + 50 * Math.sin(Date.now() / 300 + i / 3)))),
     track_analysis: ({ path }) => ({ summary: { bpm: 120 + path.length % 40, key: 'Am', camelot: '8A', endMs: 200000, durMs: 210000 }, wave: Array.from({ length: 800 }, (_, i) => Math.round(128 + 100 * Math.sin(i / 9) * Math.sin(i / 97))), fresh: true }),
     read_tags: ({ paths }) => paths.map(p => { const t = tracks.find(x => x.path === p) || {};
       return { path: p, fields: { title: t.title, artist: t.artist, album: t.album, albumArtist: t.albumArtist, trackNo: String(t.trackNo || ''), discNo: '1', year: String(t.year || ''), genre: (t.genres || []).join('; '), ...(t.trackNo % 2 ? { composer: 'Somebody' } : {}) },

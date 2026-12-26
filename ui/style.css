@@ -975,3 +975,8 @@ body.kbd-nav :focus-visible { outline: 2px solid var(--green) !important; outlin
 .slider.wave .rail { height: 26px; border-radius: 0; -webkit-mask-size: 100% 100%; mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; }
 .slider.wave .fill { border-radius: 0; }
 .slider.wave .knob { display: none; }
+
+/* Visualizer (full-screen Now playing) */
+#npfull .nf-viz { position: absolute; left: 8vw; width: 84vw; bottom: 118px; height: 18vh; display: none; pointer-events: none; z-index: 1; opacity: .6; }
+#npfull.viz .nf-viz { display: block; }
+#npfull.viz .nf-body { inset: 0 0 calc(118px + 18vh); }

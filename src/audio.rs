@@ -807,7 +807,26 @@ pub struct Shared {
     pub pos: AtomicU64, // in frames
     pub playing: AtomicBool,
     pub rate: AtomicU64,
+    /// The visualizer is open: the mixer keeps the latest output (mono) in `scope`
+    pub scope_on: AtomicBool,
+    pub scope: Mutex<VecDeque<f32>>,
 }
+
+impl Shared {
+    pub fn new(rate: u32) -> Shared {
+        Shared {
+            id: AtomicU64::new(0),
+            pos: AtomicU64::new(0),
+            playing: AtomicBool::new(false),
+            rate: AtomicU64::new(rate as u64),
+            scope_on: AtomicBool::new(false),
+            scope: Mutex::new(VecDeque::new()),
+        }
+    }
+}
+
+/// What the visualizer looks at
+pub const SCOPE_LEN: usize = 4096;
 
 struct Mixer {
     rx: Receiver<Mix>,
@@ -828,6 +847,8 @@ struct Mixer {
     buf: [f32; 2],
     idx: usize,
     poll: u32,
+    /// Output for the visualizer, handed over in blocks (never waits for the lock)
+    scope: Vec<f32>,
 }
 
 impl Mixer {
@@ -851,6 +872,7 @@ impl Mixer {
             buf: [0.0; 2],
             idx: 0,
             poll: 0,
+            scope: Vec::new(),
         }
     }
 
@@ -991,7 +1013,20 @@ impl Mixer {
         }
         self.vol += (self.vol_t - self.vol) * 0.002;
         let g = self.vol * self.pgain;
-        (soft_clip(l * g), soft_clip(r * g))
+        let out = (soft_clip(l * g), soft_clip(r * g));
+        if self.shared.scope_on.load(Relaxed) {
+            self.scope.push((l + r) * 0.5 * self.pgain);
+            if self.scope.len() >= 512 {
+                if let Ok(mut sc) = self.shared.scope.try_lock() {
+                    sc.extend(self.scope.drain(..));
+                    let extra = sc.len().saturating_sub(SCOPE_LEN);
+                    sc.drain(..extra);
+                } else if self.scope.len() > SCOPE_LEN {
+                    self.scope.clear();
+                }
+            }
+        }
+        out
     }
 }
 
@@ -1310,7 +1345,7 @@ impl Engine {
     where
         F: Fn(AudioEvent) + Send + 'static,
     {
-        let shared = Arc::new(Shared { id: AtomicU64::new(0), pos: AtomicU64::new(0), playing: AtomicBool::new(false), rate: AtomicU64::new(44100) });
+        let shared = Arc::new(Shared::new(44100));
         let (ev_tx, ev_rx) = channel::<AudioEvent>();
         // The mixer currently playing: the control thread sends it voices through this
         let (first_tx, _) = channel::<Mix>();
@@ -1645,7 +1680,7 @@ mod tests {
     fn mixer(rate: u32) -> (Mixer, Sender<Mix>, Receiver<AudioEvent>) {
         let (tx, rx) = channel();
         let (etx, erx) = channel();
-        let shared = Arc::new(Shared { id: AtomicU64::new(0), pos: AtomicU64::new(0), playing: AtomicBool::new(false), rate: AtomicU64::new(rate as u64) });
+        let shared = Arc::new(Shared::new(rate));
         let mut m = Mixer::new(rx, etx, shared, rate);
         m.vol = 1.0;
         m.vol_t = 1.0;

@@ -236,13 +236,13 @@ function npFull(open) {
   if (!NF.el) {
     NF.el = document.createElement('div');
     NF.el.id = 'npfull';
-    NF.el.innerHTML = `<div class="nf-bg"></div><div class="nf-shade"></div>
+    NF.el.innerHTML = `<div class="nf-bg"></div><div class="nf-shade"></div><canvas class="nf-viz"></canvas>
       <button class="ib nf-close" title="Close (Esc)">${ic('x', 22)}</button>
       <div class="nf-body"><div class="nf-left"><div class="nf-cover"><i class="nf-img on"></i><i class="nf-img"></i></div><div class="nf-title"></div><div class="nf-artist"></div><div class="nf-album"></div></div>
         <div class="nf-lyrics"></div></div>
       <div class="nf-bar"><span class="nf-t">0:00</span><div class="nf-prog"><div class="nf-fill"></div></div><span class="nf-d">0:00</span>
         <div class="nf-ctl"><button class="ib" data-nf="fav">${ic('heart', 20)}</button><button class="ib" data-nf="prev">${ic('prev', 20)}</button>
-        <button class="nf-play" data-nf="play">${ic('play', 22)}</button><button class="ib" data-nf="next">${ic('next', 20)}</button><button class="ib" data-nf="lyrics" title="Lyrics">${ic('mic', 20)}</button><button class="ib" data-nf="slides" title="Album and artist pictures in turn">${ic('slides', 20)}</button></div>
+        <button class="nf-play" data-nf="play">${ic('play', 22)}</button><button class="ib" data-nf="next">${ic('next', 20)}</button><button class="ib" data-nf="lyrics" title="Lyrics">${ic('mic', 20)}</button><button class="ib" data-nf="slides" title="Album and artist pictures in turn">${ic('slides', 20)}</button><button class="ib" data-nf="viz" title="Visualizer">${ic('eq', 20)}</button></div>
         <div class="nf-vol"><button class="ib" data-nf="mute" title="Mute">${ic('vol', 20)}</button><input type="range" class="nf-volr" min="0" max="1" step="0.01" title="Volume"></div></div>`;
     document.body.appendChild(NF.el);
     NF.el.addEventListener('click', e => {
@@ -254,6 +254,7 @@ function npFull(open) {
       else if (b === 'fav' && P.current >= 0) { toggleFav([P.current]); npFullSync(); }
       else if (b === 'lyrics') { S.prefs.nfLyrics = S.prefs.nfLyrics === false; savePrefs(); npFullSync(true); }
       else if (b === 'mute') setVolume(S.prefs.volume || .5, !S.prefs.muted);
+      else if (b === 'viz') { S.prefs.nfViz = !S.prefs.nfViz; savePrefs(); vizToggle(); npFullSync(); }
       else if (b === 'slides') { S.prefs.nfSlideshow = S.prefs.nfSlideshow === false; savePrefs(); NF.slide = 0; NF.slideAt = Date.now(); nfShow(NF.slides[0]); npFullSync(); }
       const ln = e.target.closest('[data-nfl]');
       if (ln && NF.synced) audio.currentTime = Math.max(0, NF.lines[+ln.dataset.nfl].t);
@@ -266,6 +267,7 @@ function npFull(open) {
   NF.el.classList.toggle('open', open);
   invoke('set_fullscreen', { on: open }).catch(() => {});
   if (open) { NF.path = null; NF.slides = []; npFullSync(); nfVolSync(); nfLoop(); } else cancelAnimationFrame(NF.raf);
+  vizToggle();
 }
 function npFullSync(force = false) {
   if (!NF.el?.classList.contains('open')) return;
@@ -278,6 +280,7 @@ function npFullSync(force = false) {
   $('[data-nf="fav"]', NF.el).classList.toggle('on', isFav(t.path));
   $('[data-nf="lyrics"]', NF.el).classList.toggle('on', S.prefs.nfLyrics !== false);
   $('[data-nf="slides"]', NF.el).classList.toggle('on', S.prefs.nfSlideshow !== false);
+  $('[data-nf="viz"]', NF.el).classList.toggle('on', !!S.prefs.nfViz);
   // A new song starts on its cover
   if (NF.path !== t.path) { NF.slides = []; NF.slide = 0; NF.slideAt = Date.now(); }
   const path = t.path;

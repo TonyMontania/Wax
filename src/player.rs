@@ -54,6 +54,51 @@ pub fn audio_volume(p: State<Player>, volume: f32) -> Result<(), String> {
 pub fn audio_rate(p: State<Player>) -> Result<u32, String> {
     Ok(engine(&p)?.shared.rate.load(std::sync::atomic::Ordering::Relaxed) as u32)
 }
+/// The visualizer opens or closes: the engine starts or stops keeping its output
+#[tauri::command]
+pub fn audio_scope(p: State<Player>, on: bool) -> Result<(), String> {
+    let e = engine(&p)?;
+    e.shared.scope_on.store(on, Ordering::Relaxed);
+    if !on {
+        e.shared.scope.lock().unwrap().clear();
+    }
+    Ok(())
+}
+
+/// The spectrum of what's playing now: `bands` bars from 40 Hz to 16 kHz, 0–255
+#[tauri::command]
+pub fn audio_spectrum(p: State<Player>, bands: usize) -> Result<Vec<u8>, String> {
+    use rustfft::num_complex::Complex;
+    const N: usize = 2048;
+    static FFT: std::sync::OnceLock<Arc<dyn rustfft::Fft<f32>>> = std::sync::OnceLock::new();
+    let e = engine(&p)?;
+    let rate = e.shared.rate.load(Ordering::Relaxed).max(1) as f32;
+    let samples: Vec<f32> = {
+        let sc = e.shared.scope.lock().unwrap();
+        sc.iter().skip(sc.len().saturating_sub(N)).copied().collect()
+    };
+    let bands = bands.clamp(8, 256);
+    if samples.len() < N {
+        return Ok(vec![0; bands]);
+    }
+    let fft = FFT.get_or_init(|| rustfft::FftPlanner::new().plan_fft_forward(N));
+    let mut buf: Vec<Complex<f32>> =
+        samples.iter().enumerate().map(|(i, x)| Complex::new(x * (0.5 - 0.5 * (2.0 * std::f32::consts::PI * i as f32 / N as f32).cos()), 0.0)).collect();
+    fft.process(&mut buf);
+    let mag: Vec<f32> = buf[..N / 2].iter().map(|c| c.norm() / (N as f32 / 4.0)).collect();
+    let (lo, hi) = (40.0f32, 16_000.0f32.min(rate / 2.0));
+    Ok((0..bands)
+        .map(|b| {
+            let f0 = lo * (hi / lo).powf(b as f32 / bands as f32);
+            let f1 = lo * (hi / lo).powf((b + 1) as f32 / bands as f32);
+            let (i0, i1) = ((f0 / rate * N as f32) as usize, ((f1 / rate * N as f32) as usize).max((f0 / rate * N as f32) as usize + 1));
+            let m = mag[i0.min(N / 2 - 1)..i1.min(N / 2)].iter().cloned().fold(0.0f32, f32::max);
+            let db = 20.0 * m.max(1e-6).log10();
+            (((db + 72.0) / 64.0).clamp(0.0, 1.0) * 255.0) as u8
+        })
+        .collect())
+}
+
 #[tauri::command]
 pub fn audio_music_end(p: State<Player>, id: u64, ms: u64) -> Result<(), String> {
     engine(&p)?.music_end(id, ms);
