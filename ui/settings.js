@@ -94,6 +94,7 @@ VIEWS.settings = () => {
   return `<div class="page-h"><h1>Settings</h1></div>
   <div class="settings">
     <h3>Appearance</h3>
+    ${setRow('Language', 'English or Spanish. Song, album and artist names stay as they are.', langPick())}
     ${setRow('Accent color', 'Buttons, progress bars and highlights.', accentSwatches())}
 
     <h3>Library</h3>

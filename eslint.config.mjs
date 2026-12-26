@@ -1,6 +1,6 @@
 // Checks the interface's scripts: npx eslint@10 ui
 // The scripts in ui/ are plain <script>s sharing one global scope (engine.js → app.js →
-// lyrics.js → settings.js → files.js → smart.js → radio.js → import.js → sync.js → remote.js → palette.js → speed.js → cast.js → signal.js → analysis.js → extras.js → party.js → more.js → viz.js → tagger.js, as index.html lists them), so what one declares at the top level is known to the others.
+// lyrics.js → settings.js → files.js → smart.js → radio.js → import.js → sync.js → remote.js → palette.js → speed.js → cast.js → signal.js → analysis.js → extras.js → party.js → more.js → viz.js → tagger.js → i18n.js, as index.html lists them), so what one declares at the top level is known to the others.
 import { readFileSync, readdirSync } from 'node:fs';
 
 const UI = 'ui';

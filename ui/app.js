@@ -1857,6 +1857,7 @@ const extrasLoaded = new Promise(r => { extrasReady = r; });
   try { const s = await invoke('load_state'); if (s) Object.assign(S.prefs, JSON.parse(s)); } catch (e) { console.warn(e); }
   if (!S.prefs.shortcuts) S.prefs.shortcuts = { ...DEFAULT_SHORTCUTS };
   S.fav = new Set(S.prefs.favorites || []);
+  if (typeof applyLang === 'function') applyLang();
   await audio.init();
   invoke('app_info').then(i => { S.appInfo = i; }).catch(() => {});
   invoke('autostart_enabled').then(on => { S.autostart = on; }).catch(() => {});
