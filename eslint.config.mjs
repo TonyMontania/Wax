@@ -1,17 +1,22 @@
 // Checks the interface's scripts: npx eslint@10 ui
 // The scripts in ui/ are plain <script>s sharing one global scope (engine.js → app.js →
-// lyrics.js → settings.js → files.js → extras.js → party.js → more.js → tagger.js, as index.html lists them), so what one declares at the top level is known to the others.
+// lyrics.js → settings.js → files.js → smart.js → extras.js → party.js → more.js → tagger.js, as index.html lists them), so what one declares at the top level is known to the others.
 import { readFileSync, readdirSync } from 'node:fs';
 
 const UI = 'ui';
 const scripts = readdirSync(UI).filter(f => f.endsWith('.js'));
 
 // Top-level declarations of every script: `function x`, `class x`, `const/let/var x` (and `const a = …, b = …`)
-const shared = {};
+const shared = {}, where = {};
+// Two scripts declaring the same name: the second one doesn't load at all in the app
+const declare = (n, f) => {
+  if (where[n] && where[n] !== f) throw new Error(`"${n}" is declared at the top level of both ${where[n]} and ${f}`);
+  where[n] = f; shared[n] = 'writable';
+};
 for (const f of scripts) {
   for (const line of readFileSync(`${UI}/${f}`, 'utf8').split('\n')) {
     let m = line.match(/^(?:async\s+)?(?:function\*?|class)\s+([A-Za-z_$][\w$]*)/);
-    if (m) { shared[m[1]] = 'writable'; continue; }
+    if (m) { declare(m[1], f); continue; }
     m = line.match(/^(?:const|let|var)\s+(.*)/);
     if (!m) continue;
     // Names declared on this line (skip what's inside brackets / strings / templates)
@@ -25,7 +30,7 @@ for (const f of scripts) {
     }
     for (const part of rest.split(',')) {
       const n = part.trim().match(/^([A-Za-z_$][\w$]*)\s*(=|;|$)/);
-      if (n) shared[n[1]] = 'writable';
+      if (n) declare(n[1], f);
     }
   }
 }

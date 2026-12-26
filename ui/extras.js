@@ -446,7 +446,7 @@ view.addEventListener('contextmenu', e => {
 });
 
 /* ───────────── Duplicates ───────────── */
-const LOSSLESS = /\.(flac|wav|aiff?|alac)$/i;
+const LOSSLESS = /\.(flac|wav|aiff?|alac|ape|wv|tta|dsf|dff)$/i;
 const kbps = t => t.duration ? Math.round(t.size * 8 / t.duration / 1000) : 0;
 const quality = t => (LOSSLESS.test(t.path) ? 100000 : 0) + kbps(t);
 const extOf = p => (p.match(/\.([^.\\/]+)$/)?.[1] || '').toUpperCase();

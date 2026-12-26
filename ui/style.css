@@ -906,3 +906,21 @@ code { background: #282828; padding: 1px 6px; border-radius: 3px; font-size: 12p
 .ls-help { margin: 10px 0 0 !important; font-size: 12px !important; }
 .ls-text { flex: 1; min-height: 0; background: #1c1c1c; border: 1px solid #333; border-radius: 4px; color: #eaeaea; font: 14px/1.6 inherit; padding: 10px 12px; resize: none; outline: none; }
 .ls-text:focus { border-color: #666; }
+
+/* Smart playlists and search filters */
+.sp-presets { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 4px; }
+.sp-presets .chip { background: #333; color: var(--txt); border: 0; border-radius: 12px; padding: 4px 11px; font-size: 12px; cursor: pointer; }
+.sp-presets .chip:hover { background: #444; }
+.sp-row { display: flex; gap: 12px; } .sp-row label { flex: 1; }
+.sp-row select { width: 100%; height: 34px; }
+.sp-count { margin: 12px 0 4px; color: var(--green); font-size: 13px; }
+.sp-help { margin: 8px 0 4px; color: var(--mut); font-size: 12px; }
+.sp-help summary { cursor: pointer; color: var(--txt); }
+.q-help { border-collapse: collapse; margin-top: 8px; text-align: left; }
+.q-help td { padding: 3px 12px 3px 0; vertical-align: top; }
+.q-help code { background: #2a2a2a; padding: 1px 5px; border-radius: 3px; color: var(--txt); font-size: 11.5px; }
+.pl-rule { display: inline-flex; align-items: center; gap: 6px; margin: 4px 0 2px; padding: 3px 10px; border-radius: 12px; background: rgba(255,255,255,.08); font: 12px/1.4 ui-monospace, Consolas, monospace; color: var(--txt); cursor: pointer; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-rule:hover { background: rgba(255,255,255,.16); }
+.page-h .btns { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+.page-h .btns .sub { color: var(--mut); font-size: 13px; }
+.empty .sp-help { display: inline-block; text-align: left; margin-top: 14px; }

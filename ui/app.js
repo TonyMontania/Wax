@@ -70,6 +70,7 @@ const ICONS = {
   computer: K('M1.8 2.8h12.4v8H1.8zM5.5 13.5h5M8 10.8v2.7'),
   mic2: K('M9.6 2.2a3 3 0 1 1 4.2 4.2 3 3 0 0 1-4.2-4.2zM9.8 6.3l-6.6 6.6 1 1 6.6-6.6'),
   playlist: K('M1.5 3.5h9M1.5 7h9M1.5 10.5h5') + K('M12.5 13a1.5 1.5 0 1 1-1.5-1.5h1.5V5.5l2-.7', 1.2),
+  smart: K('M1.5 3.5h9M1.5 7h9M1.5 10.5h5') + K('M12.6 6l-2.1 4h3l-2.1 4', 1.3),
   star: F('M8 1.6l1.9 4 4.4.5-3.3 3 .9 4.3L8 11.2l-3.9 2.2.9-4.3-3.3-3 4.4-.5z'),
 };
 const ic = (n, s = 16) => `<svg class="ic" width="${s}" height="${s}" viewBox="0 0 16 16" aria-hidden="true">${ICONS[n] || ''}</svg>`;
@@ -299,6 +300,7 @@ function buildIndex() {
   S.artists = [...S.artistMap.values()].sort((x, y) => cmp(x.name, y.name));
   S.mainArtists = S.artists;
   S.genres = [...S.genreMap.values()].filter(g => g.tracks.length >= 2).sort((a, b) => b.tracks.length - a.tracks.length);
+  if (typeof refreshSmart === 'function') refreshSmart();
 }
 
 /* ───────────── Covers (lazy loading) ───────────── */
@@ -431,10 +433,11 @@ function allSorted() {
   }
   return sortCache.arr;
 }
+// Filters a list of songs by a search, filters included (year:1990-1999, rating:>=4… see smart.js)
 function filterIdx(idxs, q) {
-  q = norm(q).trim(); if (!q) return idxs;
-  const words = q.split(/\s+/);
-  return idxs.filter(i => { const h = S.tracks[i]._s; return words.every(w => h.includes(w)); });
+  if (!q.trim()) return idxs;
+  const pq = parseQuery(q);
+  return idxs.filter(i => matchQuery(pq, S.tracks[i]));
 }
 
 /* Virtualized lists: only the visible rows (+ a margin) exist in the DOM.
@@ -640,6 +643,7 @@ const VIEWS = {
 
   playlist(id) {
     const pl = S.prefs.playlists.find(p => p.id === id); if (!pl) return notFound();
+    if (pl.smart) refreshSmart(id);
     const idxs = pl.tracks.map(p => S.byPath.get(p)).filter(i => i !== undefined);
     const keys = [...new Set(idxs.map(i => albumKeyOf(S.tracks[i])))].slice(0, 4);
     const art = pl.image
@@ -651,27 +655,33 @@ const VIEWS = {
     const shown = sortedPlaylist(id, idxs);
     filters.set('w-pl', q => trackTable('playlist', filterIdx(shown, q), 'songs'));
     return `<div class="hero"><div class="hero-bg">${cvHtml(keys[0])}</div>${art}
-      <div class="info"><div class="label">Playlist</div><h1>${esc(pl.name)}</h1>
+      <div class="info"><div class="label">${pl.smart ? 'Smart playlist' : 'Playlist'}</div><h1>${esc(pl.name)}</h1>
       ${pl.description ? `<div class="pl-desc">${esc(pl.description)}</div>` : ''}
+      ${pl.smart ? `<div class="pl-rule" data-action="smart-edit" data-arg="${esc(pl.id)}" title="Edit the rule">${ic('search', 12)} ${esc(pl.smart.q)}</div>` : ''}
       <div class="by">Created by <span class="lnk" style="cursor:default">You</span></div>
       <div class="meta">${plural(idxs.length, 'song', 'songs')}${idxs.length ? ', ' + fmtLong(dur) : ''}</div>
       <div class="btns">${playBtn('playlist')}<button class="btn-circle" data-menu-playlist="${esc(pl.id)}" title="More">${ic('dots', 16)}</button>
       <span class="grow"></span></div></div></div>
       ${idxs.length ? `<div class="row" style="display:flex;justify-content:flex-end;align-items:center;gap:8px;margin:4px 0 10px">${sortMenu(`pl:${id}`)}${filterBox('w-pl')}</div><div id="w-pl">${filters.get('w-pl')('')}</div>`
+        : pl.smart ? `<div class="empty"><h2>No songs match for now</h2><p>The playlist fills itself as songs match its rule.</p></div>`
         : `<div class="empty"><h2>It's a bit empty here</h2><p>Drag songs onto this playlist in the sidebar, or right-click → "Add to playlist".</p></div>`}`;
   },
 
   search(q) {
-    const nq = norm(q).trim();
-    if (!nq) return `<div class="page-h"><h1>Search</h1></div>`;
-    const songs = filterIdx(S.tracks.map((_, i) => i), q).slice(0, 50);
-    const artists = S.artists.filter(a => norm(a.name).includes(nq)).slice(0, 6);
-    const albums = S.albums.filter(a => norm(a.title + ' ' + a.artist).includes(nq)).slice(0, 12);
-    setTimeout(() => lyricSearch(q));
+    if (!norm(q).trim()) return `<div class="page-h"><h1>Search</h1></div>`;
+    // With filters (year:… genre:…) every song that matches is listed, and it can be kept as a smart playlist
+    const pq = parseQuery(q), nq = pq.filtered ? '' : norm(q).trim();
+    const all = filterIdx(S.tracks.map((_, i) => i), q), songs = pq.filtered ? all : all.slice(0, 50);
+    const artists = nq ? S.artists.filter(a => norm(a.name).includes(nq)).slice(0, 6) : [];
+    const albums = nq ? S.albums.filter(a => norm(a.title + ' ' + a.artist).includes(nq)).slice(0, 12) : [];
+    if (!pq.filtered) setTimeout(() => lyricSearch(q));
     if (!songs.length && !artists.length && !albums.length)
-      return `<div class="empty"><h2>No results found for "${esc(q)}"</h2><p>Check the spelling or try different keywords.</p></div><div id="lyr-hits"></div>`;
-    return `<div class="page-h"><div class="label">Search results for</div><h1>"${esc(q)}"</h1></div><div id="lyr-hits"></div>
-      ${songs.length ? secHead('Songs') + trackTable('search', songs, 'short') : ''}
+      return `<div class="empty"><h2>No results found for "${esc(q)}"</h2><p>Check the spelling or try different keywords.</p>
+        <details class="sp-help"><summary>Search with filters</summary>${searchHelpHtml()}</details></div><div id="lyr-hits"></div>`;
+    lists.set('search', songs);
+    return `<div class="page-h"><div class="label">Search results for</div><h1>"${esc(q)}"</h1>
+      ${pq.filtered ? `<div class="btns">${playBtn('search')}<button class="btn btn-ghost" data-action="smart-from-search">${ic('playlist', 14)} Save as smart playlist</button><span class="sub">${plural(songs.length, 'song', 'songs')}, ${fmtLong(songs.reduce((s, i) => s + (S.tracks[i].duration || 0), 0))}</span></div>` : ''}</div><div id="lyr-hits"></div>
+      ${songs.length ? secHead('Songs') + trackTable('search', songs, pq.filtered ? 'songs' : 'short') : ''}
       ${artists.length ? secHead('Artists') + `<div class="grid">${artists.map(a => artistCard(a)).join('')}</div>` : ''}
       ${albums.length ? secHead('Albums') + `<div class="grid">${albums.map(a => albumCard(a)).join('')}</div>` : ''}`;
   },
@@ -1194,8 +1204,9 @@ addEventListener('mousedown', e => { if (!menu.contains(e.target)) closeMenu(); 
 addEventListener('blur', closeMenu);
 
 function playlistSubmenu(idxs) {
-  return [{ label: 'New playlist…', act: () => newPlaylist(idxs) }, ...(S.prefs.playlists.length ? ['-'] : []),
-    ...S.prefs.playlists.map(p => ({ label: p.name, act: () => addToPlaylist(p.id, idxs) }))];
+  const pls = S.prefs.playlists.filter(p => !p.smart);
+  return [{ label: 'New playlist…', act: () => newPlaylist(idxs) }, ...(pls.length ? ['-'] : []),
+    ...pls.map(p => ({ label: p.name, act: () => addToPlaylist(p.id, idxs) }))];
 }
 function trackMenu(x, y, idxs) {
   const t = S.tracks[idxs[0]], many = idxs.length > 1;
@@ -1215,7 +1226,7 @@ function trackMenu(x, y, idxs) {
     { label: 'Add to playlist', sub: playlistSubmenu(idxs) },
     { label: 'Rate', sub: [5, 4, 3, 2, 1].map(n => ({ label: '★'.repeat(n) + '☆'.repeat(5 - n) + (n === cur ? '  ✓' : ''), act: () => setRating(idxs, n) })).concat(['-', { label: 'Clear rating', act: () => setRating(idxs, 0) }]) },
   ];
-  if (route.view === 'playlist') items.push({ label: 'Remove from this playlist', act: () => removeFromPlaylist(route.arg, idxs) });
+  if (route.view === 'playlist' && !S.prefs.playlists.find(p => p.id === route.arg)?.smart) items.push({ label: 'Remove from this playlist', act: () => removeFromPlaylist(route.arg, idxs) });
   if (route.view === 'queue' && sel.list === 'q-next') items.push({ label: 'Remove from queue', act: () => { const rm = new Set([...sel.set]); P.upNext = P.upNext.filter((_, i) => !rm.has(i)); rerender(); } });
   items.push('-',
     { label: many ? `Edit info (${idxs.length})…` : 'Edit info…', act: () => editTags(idxs) },
@@ -1255,12 +1266,16 @@ function albumMenu(x, y, key) {
 }
 function playlistMenu(x, y, id) {
   const pl = S.prefs.playlists.find(p => p.id === id); if (!pl) return;
+  if (pl.smart) refreshSmart(id);
   const idxs = () => pl.tracks.map(p => S.byPath.get(p)).filter(i => i !== undefined);
   openMenu(x, y, [
     { label: 'Play', act: () => playList(idxs(), 0, { view: 'playlist', arg: id }) },
     { label: 'Add to queue', act: () => { P.upNext.push(...idxs()); toast('Playlist added to the queue'); } },
     '-',
     { label: 'Edit details…', act: () => editPlaylistDetails(id) },
+    ...(pl.smart ? [{ label: 'Edit rule…', act: () => editSmartPlaylist(id) },
+      ...(pl.smart.sort === 'random' ? [{ label: 'Shuffle again', act: () => { pl.smart.seed = (Date.now() >>> 0); refreshSmart(id); savePrefs(); if (route.arg === id) rerender(); } }] : []),
+      { label: 'Keep as a normal playlist', act: () => { delete pl.smart; savePrefs(); renderSidebar(); if (route.arg === id) rerender(); toast(`"${pl.name}" won't change by itself any more`); } }] : []),
     { label: 'Rename', act: () => renamePlaylist(id) },
     { label: 'Move to folder', sub: [
       ...(S.prefs.plFolders || []).map(f => ({ label: (pl.folder === f.id ? '✓ ' : '') + f.name, act: () => movePlaylist(id, f.id) })),
@@ -1293,7 +1308,7 @@ function modal({ title, text, value, ok = 'Create', input = true, label = 'Name'
 /* ───────────── Playlists ───────────── */
 function renderSidebar() {
   const folders = S.prefs.plFolders || [], ids = new Set(folders.map(f => f.id));
-  const item = p => `<a class="sb-item" data-go="playlist" data-arg="${esc(p.id)}" data-pl="${esc(p.id)}" draggable="true"><span class="sbi">${ic('playlist', 16)}</span>${esc(p.name)}</a>`;
+  const item = p => `<a class="sb-item${p.smart ? ' smart' : ''}" data-go="playlist" data-arg="${esc(p.id)}" data-pl="${esc(p.id)}" draggable="true"><span class="sbi">${ic(p.smart ? 'smart' : 'playlist', 16)}</span>${esc(p.name)}</a>`;
   $('#sb-playlists').innerHTML = folders.map(f => `<div class="sb-folder${f.open === false ? ' closed' : ''}" data-plf="${esc(f.id)}">
       <a class="sb-item sb-f" data-plf-toggle="${esc(f.id)}" draggable="true"><span class="car">${ic('down', 10)}</span>${ic('folder', 14)}<span class="nm">${esc(f.name)}</span></a>
       <div class="sb-fkids">${S.prefs.playlists.filter(p => p.folder === f.id).map(item).join('')}</div></div>`).join('')
@@ -1327,6 +1342,7 @@ async function newPlaylist(idxs = []) {
 }
 function addToPlaylist(id, idxs) {
   const pl = S.prefs.playlists.find(p => p.id === id); if (!pl) return;
+  if (pl.smart) { toast(`"${pl.name}" fills itself: edit its rule instead`); return; }
   pl.tracks.push(...idxs.map(i => S.tracks[i].path)); savePrefs();
   toast(idxs.length > 1 ? `${idxs.length} songs added to ${pl.name}` : `Added to ${pl.name}`);
   if (route.view === 'playlist' && route.arg === id) rerender();
@@ -1565,7 +1581,7 @@ $('#sidebar').addEventListener('contextmenu', e => {
   const p = e.target.closest('[data-pl]'); if (p) { playlistMenu(e.clientX, e.clientY, p.dataset.pl); return; }
   const f = e.target.closest('[data-plf-toggle]'); if (f) { folderMenu(e.clientX, e.clientY, f.dataset.plfToggle); return; }
   if (e.target.closest('#sb-pl-h, #new-playlist')) openMenu(e.clientX, e.clientY, [
-    { label: 'New playlist', act: () => newPlaylist() }, { label: 'New folder', act: () => newPlaylistFolder() }]);
+    { label: 'New playlist', act: () => newPlaylist() }, { label: 'New smart playlist…', act: () => editSmartPlaylist() }, { label: 'New folder', act: () => newPlaylistFolder() }]);
 });
 document.addEventListener('contextmenu', e => { if (!e.target.closest('input')) e.preventDefault(); });
 
