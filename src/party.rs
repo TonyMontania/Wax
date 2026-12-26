@@ -32,11 +32,11 @@ const SHARED_IDS: u32 = 1_000_000_000;
 const MAX_SHARE: usize = 400 * 1024 * 1024;
 const WEB_PAGE: &str = include_str!("party.html");
 
-fn now_ms() -> u64 {
+pub(crate) fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64
 }
 
-fn random_hex(bytes: usize) -> String {
+pub(crate) fn random_hex(bytes: usize) -> String {
     let mut b = vec![0u8; bytes];
     if getrandom::getrandom(&mut b).is_err() {
         // Never expected; still better than a fixed value
@@ -71,7 +71,7 @@ fn hex(b: &[u8]) -> String {
 }
 
 /// Same answer for equal strings, in the same time whatever matches
-fn same(a: &str, b: &str) -> bool {
+pub(crate) fn same(a: &str, b: &str) -> bool {
     a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
@@ -175,7 +175,7 @@ pub fn parse_invite(input: &str) -> Result<(String, String), String> {
 }
 
 /// The address other computers on the network reach this one at (nothing is sent).
-fn local_ip() -> Ipv4Addr {
+pub(crate) fn local_ip() -> Ipv4Addr {
     UdpSocket::bind("0.0.0.0:0")
         .and_then(|s| s.connect("192.0.2.1:9").map(|_| s))
         .and_then(|s| s.local_addr())
@@ -513,7 +513,7 @@ fn encoded(path: &str) -> Result<PathBuf, String> {
 
 /* ───────────── The HTTP side ───────────── */
 
-fn pct_decode(s: &str) -> String {
+pub(crate) fn pct_decode(s: &str) -> String {
     let b = s.as_bytes();
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
@@ -541,11 +541,11 @@ fn pct_encode(s: &str) -> String {
     s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
 }
 
-fn header(k: &str, v: &str) -> Header {
+pub(crate) fn header(k: &str, v: &str) -> Header {
     Header::from_bytes(k.as_bytes(), v.as_bytes()).unwrap()
 }
 
-fn reply_json(req: Request, status: u16, v: &Value) {
+pub(crate) fn reply_json(req: Request, status: u16, v: &Value) {
     let r = Response::from_string(v.to_string())
         .with_status_code(status)
         .with_header(header("Content-Type", "application/json; charset=utf-8"))
@@ -583,7 +583,7 @@ fn parse_range(v: &str, len: u64) -> Option<(u64, u64)> {
     (start <= end && start < len).then_some((start, end))
 }
 
-fn serve_file(req: Request, path: &Path) {
+pub(crate) fn serve_file(req: Request, path: &Path) {
     let Ok(mut f) = File::open(path) else {
         return reply_json(req, 404, &json!({ "error": "missing" }));
     };

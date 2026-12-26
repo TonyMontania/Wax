@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#121212">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="/manifest.json">
+<title>Wax Remote</title>
+<style>
+  :root { --bg: #121212; --card: #181818; --text: #fff; --sub: #a0a0a0; --green: #1db954; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.4 "Segoe UI", system-ui, -apple-system, sans-serif; min-height: 100vh; overscroll-behavior: none; }
+  #bg { position: fixed; inset: 0; background: center/cover; filter: blur(40px) brightness(.35); transform: scale(1.2); z-index: -1; transition: background-image .4s; }
+  main { max-width: 440px; margin: 0 auto; padding: 18px 18px calc(80px + env(safe-area-inset-bottom)); }
+  .hidden { display: none !important; }
+  .brand { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--sub); text-align: center; margin-bottom: 14px; }
+  .cover { width: 100%; aspect-ratio: 1; background: #282828 center/cover; border-radius: 6px; box-shadow: 0 10px 40px rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; color: #555; font-size: 72px; }
+  .meta { display: flex; align-items: center; gap: 10px; margin-top: 20px; }
+  .meta > div { flex: 1; min-width: 0; }
+  .title { font-size: 21px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .artist { color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ib { background: none; border: 0; color: var(--sub); padding: 8px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+  .ib.on { color: var(--green); }
+  .ib svg { width: 24px; height: 24px; fill: currentColor; }
+  .seek { margin-top: 16px; }
+  input[type=range] { width: 100%; accent-color: var(--text); height: 28px; margin: 0; }
+  .times { display: flex; justify-content: space-between; font-size: 11px; color: var(--sub); margin-top: -4px; }
+  .ctl { display: flex; justify-content: space-between; align-items: center; margin: 10px 0 6px; }
+  .ctl .play { width: 68px; height: 68px; border-radius: 50%; background: var(--text); color: #000; }
+  .ctl .play svg { width: 30px; height: 30px; }
+  .ctl .big svg { width: 34px; height: 34px; } .ctl .big { color: var(--text); }
+  .vol { display: flex; gap: 10px; align-items: center; color: var(--sub); }
+  .vol svg { width: 20px; height: 20px; fill: currentColor; flex: none; }
+  .stars { display: flex; justify-content: center; gap: 4px; margin: 10px 0 0; }
+  .stars button { background: none; border: 0; font-size: 24px; color: #555; padding: 4px; }
+  .stars button.on { color: var(--green); }
+  nav { position: fixed; left: 0; right: 0; bottom: 0; display: flex; background: rgba(18,18,18,.96); border-top: 1px solid #282828; padding-bottom: env(safe-area-inset-bottom); }
+  nav button { flex: 1; background: none; border: 0; color: var(--sub); padding: 12px 0 10px; font: 600 11px/1 inherit; display: flex; flex-direction: column; align-items: center; gap: 5px; }
+  nav button svg { width: 22px; height: 22px; fill: currentColor; }
+  nav button.on { color: var(--text); }
+  h2 { font-size: 18px; margin: 4px 0 12px; }
+  .song { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid #222; cursor: pointer; }
+  .song .n { width: 22px; color: var(--sub); font-size: 12px; text-align: right; flex: none; }
+  .song .tx { flex: 1; min-width: 0; }
+  .song .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .song .s { color: var(--sub); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .song.cur .t { color: var(--green); }
+  .song .add { background: none; border: 1px solid #555; color: var(--text); border-radius: 14px; font-size: 18px; width: 30px; height: 30px; line-height: 1; flex: none; }
+  .search { width: 100%; padding: 12px 14px; border-radius: 500px; border: 0; background: #fff; color: #000; font: inherit; margin-bottom: 12px; }
+  .empty, .status { color: var(--sub); font-size: 13px; text-align: center; margin: 24px 0; }
+  .toast { position: fixed; left: 50%; bottom: calc(80px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: #2e77d0; color: #fff; padding: 8px 16px; border-radius: 6px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<div id="bg"></div>
+<main>
+  <div class="brand">Wax Remote</div>
+  <p class="status hidden" id="nokey">Scan the QR code in Wax (Settings → Phone remote) to connect.</p>
+
+  <section id="tab-now">
+    <div class="cover" id="cover">♪</div>
+    <div class="meta"><div><div class="title" id="title">Nothing playing</div><div class="artist" id="artist">&nbsp;</div></div>
+      <button class="ib" id="fav" title="Favorite"><svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.1 0 3.6 1.1 5.3 3 1.7-1.9 3.2-3 5.3-3 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z"/></svg></button></div>
+    <div class="seek"><input type="range" id="seek" min="0" max="1000" value="0"><div class="times"><span id="cur">0:00</span><span id="dur">0:00</span></div></div>
+    <div class="ctl">
+      <button class="ib" id="shuffle"><svg viewBox="0 0 24 24"><path d="M17 3l4 4-4 4V8h-2.6l-8 9H3v-2h2.6l8-9H17zm0 10l4 4-4 4v-3h-3.4l-2.2-2.5 1.4-1.5 1.7 2H17zM3 7h3.4l2.2 2.5-1.4 1.5-1.7-2H3z"/></svg></button>
+      <button class="ib big" id="prev"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zm3.5 7L19 5v14z"/></svg></button>
+      <button class="ib play" id="play"><svg viewBox="0 0 24 24" id="play-ic"><path d="M8 5v14l11-7z"/></svg></button>
+      <button class="ib big" id="next"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM5 5l9.5 7L5 19z"/></svg></button>
+      <button class="ib" id="repeat"><svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2z"/></svg></button>
+    </div>
+    <div class="vol"><svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4z"/></svg><input type="range" id="vol" min="0" max="100" value="80"></div>
+    <div class="stars" id="stars"></div>
+  </section>
+
+  <section id="tab-queue" class="hidden"><h2>Up next</h2><div id="queue"></div></section>
+  <section id="tab-search" class="hidden"><input class="search" id="q" type="search" placeholder="Songs, artists, albums or year:1999…" autocomplete="off"><div id="results"></div></section>
+</main>
+<nav>
+  <button data-tab="now" class="on"><svg viewBox="0 0 24 24"><path d="M12 3v10.6A4 4 0 1 0 14 17V7h4V3z"/></svg>Playing</button>
+  <button data-tab="queue"><svg viewBox="0 0 24 24"><path d="M3 6h12v2H3zm0 5h12v2H3zm0 5h8v2H3zm14-3v8l5-4z"/></svg>Queue</button>
+  <button data-tab="search"><svg viewBox="0 0 24 24"><path d="M10 3a7 7 0 0 1 5.6 11.2l5.6 5.6-1.4 1.4-5.6-5.6A7 7 0 1 1 10 3zm0 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10z"/></svg>Search</button>
+</nav>
+<div class="toast" id="toast"></div>
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const fmt = s => { s = Math.max(0, Math.floor(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+// The key comes once in the QR code's link (#key) and is kept on the phone
+if (location.hash.length > 10) { localStorage.waxKey = location.hash.slice(1); history.replaceState(null, '', '/'); }
+const KEY = localStorage.waxKey || '';
+let st = {}, v = 0, seeking = false, coverV = null, searchId = 0;
+const toast = m => { const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 1800); };
+async function cmd(c, extra = {}) {
+  try {
+    const r = await fetch('/api/cmd', { method: 'POST', headers: { 'X-Wax-Key': KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ cmd: c, ...extra }) });
+    if (!r.ok) toast(r.status === 403 ? 'Scan the QR code again' : 'Wax didn\'t answer');
+  } catch { toast('Wax isn\'t reachable'); }
+}
+// Where the song is now, from where it was when Wax sent the state
+const pos = () => Math.min(st.dur || 0, (st.pos || 0) + (st.playing ? (Date.now() - (st.at || Date.now())) / 1000 : 0));
+function paint() {
+  $('#title').textContent = st.title || 'Nothing playing';
+  $('#artist').textContent = st.artist ? `${st.artist}${st.album ? ' — ' + st.album : ''}` : ' ';
+  $('#play-ic').innerHTML = st.playing ? '<path d="M6 5h4v14H6zm8 0h4v14h-4z"/>' : '<path d="M8 5v14l11-7z"/>';
+  $('#fav').classList.toggle('on', !!st.fav);
+  $('#shuffle').classList.toggle('on', !!st.shuffle);
+  $('#repeat').classList.toggle('on', st.repeat && st.repeat !== 'off');
+  $('#repeat').style.opacity = st.repeat === 'one' ? .75 : '';
+  if (document.activeElement !== $('#vol')) $('#vol').value = Math.round((st.vol ?? .8) * 100);
+  $('#stars').innerHTML = [1, 2, 3, 4, 5].map(n => `<button data-star="${n}" class="${n <= (st.rating || 0) ? 'on' : ''}">★</button>`).join('');
+  if (st.coverV !== coverV) {
+    coverV = st.coverV;
+    const url = st.coverV ? `/api/cover?v=${encodeURIComponent(st.coverV)}` : '';
+    // The cover needs the key too: fetched, then shown from memory
+    if (url) fetch(url, { headers: { 'X-Wax-Key': KEY } }).then(r => r.ok ? r.blob() : null).then(b => {
+      const u = b ? `url("${URL.createObjectURL(b)}")` : '';
+      $('#cover').style.backgroundImage = u; $('#cover').textContent = b ? '' : '♪'; $('#bg').style.backgroundImage = u;
+    }).catch(() => {});
+    else { $('#cover').style.backgroundImage = ''; $('#cover').textContent = '♪'; $('#bg').style.backgroundImage = ''; }
+  }
+  $('#queue').innerHTML = (st.queue || []).length ? st.queue.map((s, k) => `<div class="song" data-q="${k}"><span class="n">${k + 1}</span><div class="tx"><div class="t">${esc(s.title)}</div><div class="s">${esc(s.artist)}</div></div></div>`).join('')
+    : '<p class="empty">Nothing after this song.</p>';
+  if (st.search && st.search.id === searchId) {
+    $('#results').innerHTML = st.search.items.length ? st.search.items.map((s, k) => `<div class="song" data-r="${k}"><div class="tx"><div class="t">${esc(s.title)}</div><div class="s">${esc(s.artist)} · ${esc(s.album)}</div></div><button class="add" data-add="${k}" title="Add to queue">+</button></div>`).join('')
+      : '<p class="empty">No songs found.</p>';
+  }
+}
+function tick() {
+  const p = pos();
+  if (!seeking) $('#seek').value = st.dur ? Math.round(p / st.dur * 1000) : 0;
+  $('#cur').textContent = fmt(seeking ? $('#seek').value / 1000 * (st.dur || 0) : p);
+  $('#dur').textContent = fmt(st.dur);
+}
+setInterval(tick, 500);
+async function poll() {
+  for (;;) {
+    try {
+      const r = await fetch(`/api/state?since=${v}`, { headers: { 'X-Wax-Key': KEY } });
+      if (r.status === 403 || r.status === 429) { $('#nokey').classList.remove('hidden'); $('#nokey').textContent = r.status === 429 ? 'Too many wrong keys. Try again in a few minutes.' : 'Scan the QR code in Wax (Settings → Phone remote) to connect.'; await new Promise(x => setTimeout(x, 5000)); continue; }
+      const j = await r.json();
+      $('#nokey').classList.add('hidden');
+      if (j.v !== v) { v = j.v; st = j.state || {}; paint(); tick(); }
+    } catch { await new Promise(x => setTimeout(x, 2000)); }
+  }
+}
+if (!KEY) $('#nokey').classList.remove('hidden'); else poll();
+
+$('#play').onclick = () => { st.playing = !st.playing; st.pos = pos(); st.at = Date.now(); paint(); cmd('toggle'); };
+$('#next').onclick = () => cmd('next');
+$('#prev').onclick = () => cmd('prev');
+$('#shuffle').onclick = () => cmd('shuffle');
+$('#repeat').onclick = () => cmd('repeat');
+$('#fav').onclick = () => cmd('fav');
+$('#seek').addEventListener('input', () => { seeking = true; tick(); });
+$('#seek').addEventListener('change', () => { const t = $('#seek').value / 1000 * (st.dur || 0); st.pos = t; st.at = Date.now(); seeking = false; cmd('seek', { value: t }); });
+let volT;
+$('#vol').addEventListener('input', () => { clearTimeout(volT); volT = setTimeout(() => cmd('volume', { value: $('#vol').value / 100 }), 60); });
+$('#stars').onclick = e => { const b = e.target.closest('[data-star]'); if (b) { const n = +b.dataset.star; cmd('rate', { value: n === st.rating ? 0 : n }); } };
+$('#queue').onclick = e => { const s = e.target.closest('[data-q]'); if (s) cmd('jump', { value: +s.dataset.q }); };
+$('#results').onclick = e => {
+  const a = e.target.closest('[data-add]'); if (a) { cmd('enqueue', { id: searchId, value: +a.dataset.add }); toast('Added to the queue'); return; }
+  const s = e.target.closest('[data-r]'); if (s) { cmd('playResult', { id: searchId, value: +s.dataset.r }); toast('Playing'); }
+};
+let qT;
+$('#q').addEventListener('input', () => { clearTimeout(qT); qT = setTimeout(() => { const q = $('#q').value.trim(); if (!q) { $('#results').innerHTML = ''; return; } searchId++; $('#results').innerHTML = '<p class="empty">Searching…</p>'; cmd('search', { id: searchId, q }); }, 300); });
+for (const b of document.querySelectorAll('nav button')) b.onclick = () => {
+  for (const x of document.querySelectorAll('nav button')) x.classList.toggle('on', x === b);
+  for (const t of ['now', 'queue', 'search']) $(`#tab-${t}`).classList.toggle('hidden', t !== b.dataset.tab);
+  if (b.dataset.tab === 'search') $('#q').focus();
+};
+</script>
+</body>
+</html>

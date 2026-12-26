@@ -41,6 +41,8 @@ sha2 = "0.10"
 tiny_http = "0.12"
 igd-next = "0.16"
 getrandom = "0.2"
+# Phone remote: the QR code to open it
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-single-instance = "2"
 

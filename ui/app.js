@@ -1857,6 +1857,7 @@ const extrasLoaded = new Promise(r => { extrasReady = r; });
   watchFolders();
   if (S.prefs.lfGenres) fetchArtistTags();
   discordSync();
+  if (S.prefs.remote) remoteStart(false);
   // Library saved by an older version (without genres/ReplayGain): rescan
   // …or without the stars of the tags (read once)
   const first = S.tracks.find(t => !t.cue);

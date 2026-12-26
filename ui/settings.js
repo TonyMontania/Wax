@@ -143,6 +143,7 @@ VIEWS.settings = () => {
     ${setRow('Shortcuts', 'A Start menu shortcut makes Wax show up in the Windows search, and from there you can pin it to Start or the taskbar. Keep the Wax folder in a fixed place (not a USB stick) so pins keep working.', `<button class="btn btn-ghost btn-sm" data-action="shortcut" data-arg="start">Add to Start menu</button> <button class="btn btn-ghost btn-sm" data-action="shortcut" data-arg="desktop">Desktop shortcut</button> <span class="lnk" data-action="pin-guide">Pinning to the taskbar</span>`)}
     ${setRow('Notify on song change', "Only when Wax isn't in the foreground.", sw('notify', true))}
     ${setRow('Mini player', 'A small always-on-top window with the cover and controls.', `<button class="btn btn-ghost btn-sm" data-action="mini">Open</button>`)}
+    ${remoteSettingsRow()}
 
     <h3>Global keyboard shortcuts</h3>
     <p class="sub">They work even when Wax is minimized. Click a shortcut and press the new combination (Delete to clear it).</p>
@@ -191,6 +192,7 @@ function applyPref(key) {
     case 'lfGenres': if (S.prefs.lfGenres) fetchArtistTags(); buildIndex(); rerender(); break;
     case 'lfInfo': rerender(); break;
     case 'discord': discordSync(); break;
+    case 'remote': if (S.prefs.remote) remoteStart(true).then(rerenderSettings); else { remoteStop(); rerenderSettings(); } break;
   }
 }
 view.addEventListener('change', e => {

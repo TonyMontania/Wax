@@ -27,6 +27,7 @@ mod online;
 mod opus;
 mod party;
 mod player;
+mod remote;
 mod tags;
 mod updater;
 
@@ -401,6 +402,9 @@ fn main() {
             desktop::set_autostart,
             desktop::create_shortcut,
             desktop::set_fullscreen,
+            remote::remote_start,
+            remote::remote_stop,
+            remote::remote_update,
             party::party_host,
             party::party_update,
             party::party_catalog,
