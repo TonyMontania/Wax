@@ -109,17 +109,10 @@
   fetch('../ui/index.html', { cache: 'no-store' }).then(r => r.text()).then(html => {
     const doc = new DOMParser().parseFromString(html, 'text/html');
     document.body.insertAdjacentHTML('beforeend', doc.body.innerHTML.replace(/<script[\s\S]*?<\/script>/g, ''));
-    const e = document.createElement('script'); e.src = '../ui/engine.js?' + Date.now();
-    e.onload = () => {
-      const s = document.createElement('script'); s.src = '../ui/app.js?' + Date.now();
-      s.onload = () => {
-        const x = document.createElement('script'); x.src = '../ui/extras.js?' + Date.now();
-        x.onload = () => { const y = document.createElement('script'); y.src = '../ui/party.js?' + Date.now(); y.onload = () => { const m = document.createElement('script'); m.src = '../ui/more.js?' + Date.now(); m.onload = () => { const g = document.createElement('script'); g.src = '../ui/tagger.js?' + Date.now(); document.body.appendChild(g); }; document.body.appendChild(m); }; document.body.appendChild(y); };
-        document.body.appendChild(x);
-      };
-      document.body.appendChild(s);
-    };
-    document.body.appendChild(e);
+    // The interface's scripts, one after the other, in the order index.html lists them
+    const list = [...doc.querySelectorAll('script[src]')].map(s => s.getAttribute('src'));
+    const next = () => { const f = list.shift(); if (!f) return; const e = document.createElement('script'); e.src = `../ui/${f}?${Date.now()}`; e.onload = next; document.body.appendChild(e); };
+    next();
   });
 </script>
 </body>

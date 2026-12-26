@@ -78,14 +78,16 @@ def main():
     base.save(OUT / "icon.ico", sizes=[(s, s) for s in ico_sizes], append_images=[sized(pick(s), s) for s in ico_sizes])
     # macOS
     sized(big, 1024).save(OUT / "icon.icns", append_images=[sized(pick(s), s) for s in (16, 32, 64, 128, 256, 512)])
-    # A sheet to look at
+    # A sheet to look at (in target/, outside the repo)
     sheet = Image.new("RGBA", (16 + 512 + 16 + 128 + 16 + 64 + 16 + 32 + 16 + 16 + 16, 544), (18, 18, 18, 255))
     x = 16
     for px in (512, 128, 64, 32, 16):
         im = sized(pick(px), px)
         sheet.alpha_composite(im, (x, (544 - px) // 2))
         x += px + 16
-    sheet.save(Path(__file__).resolve().parent / "icon_preview.png")
+    preview = Path(__file__).resolve().parent.parent / "target" / "icon_preview.png"
+    preview.parent.mkdir(exist_ok=True)
+    sheet.save(preview)
     print("icons written to", OUT)
 
 

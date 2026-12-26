@@ -51,13 +51,15 @@ Some tests need the network or the real system, and are skipped unless asked for
 | `src/covers.rs` | Album covers and artist photos (local, Deezer, chosen by hand) |
 | `src/cue.rs` | CUE sheets |
 | `src/lyrics.rs` | Lyrics (.lrc, tags, LRCLIB) |
+| `src/tags.rs` | The tag editor's fields, saving tags without losing what Wax doesn't use, ratings |
+| `src/opus.rs` | OPUS for the audio engine |
 | `src/online.rs` | MusicBrainz, Last.fm, ListenBrainz |
 | `src/discover.rs` | New releases, credits, lyrics search, AutoEQ, Spotify CSV |
 | `src/desktop.rs` | Tray, taskbar buttons, mini player, notifications, global shortcuts, full screen, autostart |
 | `src/discord.rs` | Discord status |
 | `src/updater.rs` | Updates from GitHub Releases: download with progress, checked against GitHub's SHA-256, then install |
 | `src/party.rs`, `src/party.html` | Listen Together: the host's server, joining, the web listener page |
-| `ui/` | Interface: `app.js`, `extras.js`, `party.js`, `more.js`, `engine.js` (engine bridge), `mini.html`, `osd.html`. Plain scripts sharing one scope; buttons with `data-action` are registered with `addActions({...})` |
+| `ui/` | Interface: `app.js` (state, views, player), `lyrics.js`, `settings.js` (also the equalizer), `files.js` (writing tags, organizer, M3U), `extras.js`, `party.js`, `more.js`, `tagger.js` (tag editor, lyrics sync), `engine.js` (engine bridge), `mini.html`, `osd.html`. Plain scripts sharing one scope, loaded in the order `index.html` lists them; buttons with `data-action` are registered with `addActions({...})` |
 | `tests/fixtures/` | Short test tones for the audio tests |
 | `packaging/` | Files that go into the portable zip |
 | `dev/` | Interface preview and the icon generator (`make_icon.py`) |
