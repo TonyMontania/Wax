@@ -135,7 +135,7 @@ VIEWS.settings = () => {
     ${setRow('Download lyrics for the whole library', 'For every song without lyrics, like LRCGET.', `<button class="btn btn-ghost btn-sm" data-action="lyrics-all">Download…</button>`)}
 
     <h3>Images</h3>
-    ${setRow('Find missing album covers online', 'For albums without a cover (from Deezer).', sw('fetchCovers', true))}
+    ${setRow('Find missing album covers online', 'For albums without a cover (from Deezer or Apple Music).', sw('fetchCovers', true))}
     ${setRow('Save downloaded covers as cover.jpg', "In each album's folder.", sw('saveCovers', false))}
     ${setRow('Artist photos', "Uses artist.jpg / folder.jpg from the artist's folder; if there isn't one, looks it up online.", sw('fetchArtistImages', true))}
     ${setRow('Search for images again', 'In case you added images or something changed.', `<button class="btn btn-ghost btn-sm" data-action="clear-images">Search again</button>`)}
@@ -173,6 +173,10 @@ VIEWS.settings = () => {
     ${setRow('Use Last.fm tags as genres', 'For songs without a genre in their tags (files are not changed).', sw('lfGenres', false) + (p.lfGenres ? ` <button class="btn btn-ghost btn-sm" data-action="lf-tags">Update</button>` : ''))}
     ${setRow('Import your loved tracks', 'Adds the songs you loved on Last.fm to Your Favorites.', `<button class="btn btn-ghost btn-sm" data-action="lf-loved" ${p.lastfmUser ? '' : 'disabled'}>Import</button>`)}
     ${setRow('Import your listening history', p.lfHistory ? `Imported: ${plural(p.lfHistory, 'play', 'plays')}. Running it again only adds older plays.` : 'Your scrobbles before using Wax, for Your Stats and the play counts.', `<button class="btn btn-ghost btn-sm" data-action="lf-history" ${p.lastfmUser ? '' : 'disabled'}>Import</button>`)}
+
+    <h3>Online info</h3>
+    <p class="sub">Album info, covers, credits and new releases come from MusicBrainz, Deezer and Apple Music at once, so when one of them is down the others answer.</p>
+    ${setRow('Discogs (optional)', `Adds Discogs to album info, credits and artist photos. Needs a personal token (free): <span class="lnk" data-action="open-link" data-arg="https://www.discogs.com/settings/developers">discogs.com/settings/developers</span> → Generate new token.`, `<input class="txt" data-pref-text="discogsToken" value="${esc(p.discogsToken || '')}" placeholder="Personal token" spellcheck="false">`)}
 
     <h3>Discord</h3>
     ${setRow('Show what you listen to on Discord', `Needs the ID of a Discord application of your own (free): <span class="lnk" data-action="open-link" data-arg="https://discord.com/developers/applications">discord.com/developers</span> · <span class="lnk" data-action="discord-guide">How do I get it?</span>`, sw('discord', false))}
@@ -214,7 +218,7 @@ view.addEventListener('change', e => {
     return;
   }
   const tk = e.target.dataset.prefText;
-  if (tk) { S.prefs[tk] = e.target.value.trim(); savePrefs(); if (tk === 'discordId') discordSync(); if (tk === 'lastfmKey') rerender(); return; }
+  if (tk) { S.prefs[tk] = e.target.value.trim(); savePrefs(); if (tk === 'discordId') discordSync(); if (tk === 'discogsToken') invoke('set_discogs_token', { token: S.prefs.discogsToken }).catch(() => {}); if (tk === 'lastfmKey') rerender(); return; }
   const k = e.target.dataset.pref; if (!k) return;
   const v = e.target.type === 'checkbox' ? e.target.checked : e.target.type === 'range' ? +e.target.value : e.target.value;
   S.prefs[k] = v; savePrefs(); applyPref(k);

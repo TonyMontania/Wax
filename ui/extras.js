@@ -541,14 +541,14 @@ function healthHtml() {
     return `<div class="hlist">${shown.map(a => `<div class="hrow">${cvHtml(a.key, 'hcv', 16)}<div class="grow"><span class="lnk" data-go="album" data-arg="${esc(a.key)}">${esc(a.title)}</span><div class="sub">${esc(a.artist)}</div></div>${btn ? btn(a) : ''}</div>`).join('')}
       ${albums.length > 6 ? `<a class="more-toggle" data-action="health-more" data-arg="${all ? '' : id}">${all ? 'Show less' : `Show all ${albums.length}`}</a>` : ''}</div>`;
   };
-  const mb = a => `<button class="btn btn-ghost btn-sm" data-action="health-mb" data-arg="${esc(a.key)}">MusicBrainz…</button>`;
+  const mb = a => `<button class="btn btn-ghost btn-sm" data-action="health-mb" data-arg="${esc(a.key)}">Find online…</button>`;
   return [
     sec('Albums without a cover', noCover ? noCover.length : null, 'No image inside the files or in the folder.', `<button class="btn btn-green btn-sm" data-action="health-covers-online">Find online and embed</button>`, noCover && albumList('nocover', noCover)),
     sec("Covers that aren't inside the files", notEmb ? notEmb.length : null, "The cover is only an image in the folder: other players and phones won't show it.", `<button class="btn btn-green btn-sm" data-action="health-covers-embed">Embed covers</button>`, notEmb && albumList('notemb', notEmb)),
     sec('Songs without lyrics', noLyr ? noLyr.length : null, 'No .lrc next to the file and no lyrics in the tags.', `<button class="btn btn-green btn-sm" data-action="health-lyrics">Download lyrics…</button>`),
     sec('Albums without a year', noYear.length, 'Some of their songs have no year.', '', albumList('noyear', noYear, mb)),
     sec('Albums without track numbers', noNum.length, 'They play in the wrong order.', '', albumList('nonum', noNum, mb)),
-    sec('Albums without a genre', noGenre.length, 'They don\'t show up in Genres. MusicBrainz or Last.fm tags (Settings) can fill them in.', '', albumList('nogenre', noGenre, mb)),
+    sec('Albums without a genre', noGenre.length, 'They don\'t show up in Genres. Album info online (MusicBrainz, Deezer, Apple Music, Discogs) or Last.fm tags (Settings) can fill them in.', '', albumList('nogenre', noGenre, mb)),
     sec('Songs without ReplayGain tags', noRg.length, `${analyzed.length} of them were analyzed by Wax and can get tags now.`,
       `${analyzed.length ? `<button class="btn btn-green btn-sm" data-action="rg-write">Write tags…</button>` : ''} <button class="btn btn-ghost btn-sm" data-go="settings">Analyze…</button>`),
   ].join('');
@@ -931,7 +931,7 @@ function extraAction(a, arg) {
     case 'dup-keep-all': dupKeep(S.dupGroups || []); return;
     case 'health-refresh': { healthScan(true); const b = $('#health-body'); if (b) { b.innerHTML = healthHtml(); hydrate(b); } return; }
     case 'health-more': { H.open = arg || null; const b = $('#health-body'); if (b) { b.innerHTML = healthHtml(); hydrate(b); } return; }
-    case 'health-mb': { const al = S.albumMap.get(arg); if (al) musicBrainz(al.tracks); return; }
+    case 'health-mb': { const al = S.albumMap.get(arg); if (al) albumInfo(al.tracks); return; }
     case 'health-covers-online': embedCovers(S.albums.filter(x => H.covers?.get(x.key) && !H.covers.get(x.key).any), true); return;
     case 'health-covers-embed': embedCovers(S.albums.filter(x => H.covers?.get(x.key)?.any && !H.covers.get(x.key).embedded), false); return;
     case 'health-lyrics': batchLyrics(S.tracks.map((t, i) => i).filter(i => H.lyrics?.get(S.tracks[i].path) === false)); return;

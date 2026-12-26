@@ -1,8 +1,8 @@
 'use strict';
-/* Wax — writing tags (MusicBrainz fill-in), organizing files with patterns (and undo),
+/* Wax — writing tags (album info from MusicBrainz, Deezer, iTunes, Discogs), organizing files with patterns (and undo),
    M3U playlists. Loaded after app.js (uses its globals); the tag editor itself is in tagger.js. */
 
-/* ───────────── Tag editor (+ MusicBrainz) ───────────── */
+/* ───────────── Writing tags (+ album info) ───────────── */
 function dialog(html, cls = '') {
   modalBg.innerHTML = `<div class="dlg ${cls}">${html}</div>`;
   modalBg.classList.add('open');
@@ -29,39 +29,46 @@ async function writeTags(ups) {
   updateNowPlaying(); rerender(); syncNext();
 }
 
-async function musicBrainz(idxs) {
+// Album info from MusicBrainz, Deezer, iTunes and Discogs (src/albuminfo.rs): all are asked at
+// once, so the tags can be filled in when one of them is down
+const INFO_SOURCES = { musicbrainz: 'MusicBrainz', discogs: 'Discogs', deezer: 'Deezer', itunes: 'Apple Music' };
+async function albumInfo(idxs) {
   const ts = idxs.map(i => S.tracks[i]);
   const a = S.albumMap.get(albumKeyOf(ts[0]));
   const albumTracks = a.tracks.map(i => S.tracks[i]);
-  let d = dialog(`<h2>MusicBrainz</h2><p class="sub">Searching for "${esc(a.title)}" by ${esc(a.artist)}…</p><div class="ly-status"><span class="spin"></span></div>`, 'wide');
+  const closeBtn = `<div class="btns"><span class="grow"></span><button class="btn btn-ghost" data-d="cancel">Close</button></div>`;
+  let d = dialog(`<h2>Album info</h2><p class="sub">Searching for "${esc(a.title)}" by ${esc(a.artist)} on ${Object.values(INFO_SOURCES).filter(n => n !== 'Discogs' || S.prefs.discogsToken).join(', ')}…</p><div class="ly-status"><span class="spin"></span></div>`, 'wide');
   modalBg.onclick = e => { if (e.target === modalBg || e.target.closest('[data-d="cancel"]')) closeDialog(); };
-  let releases;
-  try { releases = await invoke('mb_search', { artist: a.albumArtist || a.artist, album: a.title }); }
-  catch (e) { d.innerHTML = `<h2>MusicBrainz</h2><p class="sub">${esc(String(e))}</p><div class="btns"><span class="grow"></span><button class="btn btn-ghost" data-d="cancel">Close</button></div>`; return; }
-  if (!releases.length) { d.innerHTML = `<h2>MusicBrainz</h2><p class="sub">"${esc(a.title)}" wasn't found.</p><div class="btns"><span class="grow"></span><button class="btn btn-ghost" data-d="cancel">Close</button></div>`; return; }
-  const n = albumTracks.length;
-  releases.sort((x, y) => (Math.abs(x.tracks - n) - Math.abs(y.tracks - n)));
-  d.innerHTML = `<h2>Choose the release</h2><p class="sub">Your album has ${plural(n, 'song', 'songs')}.</p>
-    <div class="mb-list">${releases.map(r => `<div class="mb-rel" data-rel="${esc(r.id)}"><div><b>${esc(r.title)}</b> — ${esc(r.artist)}</div>
-      <div class="m">${[r.date, r.country, r.format, plural(r.tracks, 'track', 'tracks')].filter(Boolean).map(esc).join(' · ')}${r.tracks === n ? ' <span class="ok">✓ matches</span>' : ''}</div></div>`).join('')}</div>
+  const discogs = S.prefs.discogsToken || null;
+  const r = await invoke('album_search', { artist: a.albumArtist || a.artist, album: a.title, discogs }).catch(e => ({ releases: [], failed: [['all', String(e)]] }));
+  if (!modalBg.classList.contains('open')) return;
+  const failedNote = r.failed.length ? `<p class="sub info-failed">${r.failed.map(([s, why]) => `${esc(INFO_SOURCES[s] || s)}: ${esc(why)}`).join(' · ')}</p>` : '';
+  if (!r.releases.length) { d.innerHTML = `<h2>Album info</h2><p class="sub">"${esc(a.title)}" wasn't found.</p>${failedNote}${closeBtn}`; return; }
+  const n = albumTracks.length, order = Object.keys(INFO_SOURCES);
+  // The ones with as many songs as yours first; then by source
+  const rels = r.releases.map((x, k) => ({ ...x, k })).sort((x, y) => (x.tracks && y.tracks ? Math.abs(x.tracks - n) - Math.abs(y.tracks - n) : (x.tracks ? -1 : 0) + (y.tracks ? 1 : 0)) || order.indexOf(x.source) - order.indexOf(y.source) || x.k - y.k);
+  d.innerHTML = `<h2>Choose the release</h2><p class="sub">Your album has ${plural(n, 'song', 'songs')}.</p>${failedNote}
+    <div class="mb-list">${rels.map(x => `<div class="mb-rel" data-rel="${x.k}">${x.thumb ? `<img class="mb-th" src="${esc(x.thumb)}" alt="">` : '<span class="mb-th"></span>'}<div class="grow"><div><b>${esc(x.title)}</b> — ${esc(x.artist)}</div>
+      <div class="m"><span class="src src-${x.source}">${INFO_SOURCES[x.source]}</span> ${[x.date, x.country, x.format, x.tracks ? plural(x.tracks, 'track', 'tracks') : ''].filter(Boolean).map(esc).join(' · ')}${x.tracks === n ? ' <span class="ok">✓ matches</span>' : ''}</div></div></div>`).join('')}</div>
     <div class="btns"><span class="grow"></span><button class="btn btn-ghost" data-d="cancel">Cancel</button></div>`;
   modalBg.onclick = async e => {
     if (e.target === modalBg || e.target.closest('[data-d="cancel"]')) { closeDialog(); return; }
-    const rel = e.target.closest('[data-rel]')?.dataset.rel; if (!rel) return;
-    d.innerHTML = `<h2>MusicBrainz</h2><div class="ly-status"><span class="spin"></span></div>`;
+    const k = e.target.closest('[data-rel]')?.dataset.rel; if (k == null) return;
+    const rel = r.releases[+k];
+    d.innerHTML = `<h2>${esc(INFO_SOURCES[rel.source])}</h2><div class="ly-status"><span class="spin"></span></div>`;
     let info;
-    try { info = await invoke('mb_release', { id: rel }); } catch (err) { toast(String(err), 4000); closeDialog(); return; }
+    try { info = await invoke('album_release', { source: rel.source, id: rel.id, discogs }); } catch (err) { d.innerHTML = `<h2>${esc(INFO_SOURCES[rel.source])}</h2><p class="sub">${esc(String(err))}</p>${closeBtn}`; return; }
     // Match by disc + track number; when numbers are missing, by order
-    const sorted = [...albumTracks];
-    const hasNums = sorted.every(t => t.trackNo > 0);
-    const pairs = sorted.map((t, k) => [t, hasNums ? info.tracks.find(m => m.number === t.trackNo && m.disc === (t.discNo || 1)) || info.tracks.find(m => m.number === t.trackNo) : info.tracks[k]]);
+    const hasNums = albumTracks.every(t => t.trackNo > 0);
+    const pairs = albumTracks.map((t, k2) => [t, hasNums ? info.tracks.find(m => m.number === t.trackNo && m.disc === (t.discNo || 1)) || info.tracks.find(m => m.number === t.trackNo) : info.tracks[k2]]);
     const multiDisc = new Set(info.tracks.map(t => t.disc)).size > 1;
-    d.innerHTML = `<h2>${esc(info.title)}</h2><p class="sub">${esc(info.artist)}${info.year ? ' · ' + info.year : ''}${info.genres.length ? ' · ' + esc(info.genres.join(', ')) : ''}</p>
+    d.innerHTML = `<h2>${esc(info.title)}</h2><p class="sub"><span class="src src-${info.source}">${INFO_SOURCES[info.source]}</span> ${esc(info.artist)}${info.year ? ' · ' + info.year : ''}${info.label ? ' · ' + esc(info.label) : ''}${info.genres.length ? ' · ' + esc(info.genres.join(', ')) : ''}</p>
       <div class="mb-map">${pairs.map(([t, m]) => `<div class="mb-row ${m ? '' : 'miss'}"><span class="o">${esc(t.title)}</span><span class="arr">→</span><span class="nw">${m ? `${m.number}. ${esc(m.title)}${m.artist !== info.artist ? ` <i>— ${esc(m.artist)}</i>` : ''}` : 'no match'}</span></div>`).join('')}</div>
       <label class="chk"><input type="checkbox" id="mb-genres" ${info.genres.length ? 'checked' : 'disabled'}> Apply genres (${esc(info.genres.join(', ') || 'none')})</label>
-      <div class="btns"><span class="grow"></span><button class="btn btn-ghost" data-d="cancel">Cancel</button><button class="btn btn-green" data-d="apply">Apply to ${plural(pairs.filter(p => p[1]).length, 'song', 'songs')}</button></div>`;
+      <div class="btns"><button class="btn btn-ghost" data-d="back">Other releases</button><span class="grow"></span><button class="btn btn-ghost" data-d="cancel">Cancel</button><button class="btn btn-green" data-d="apply">Apply to ${plural(pairs.filter(p => p[1]).length, 'song', 'songs')}</button></div>`;
     modalBg.onclick = ev => {
       if (ev.target === modalBg || ev.target.closest('[data-d="cancel"]')) { closeDialog(); return; }
+      if (ev.target.closest('[data-d="back"]')) { albumInfo(idxs); return; }
       if (!ev.target.closest('[data-d="apply"]')) return;
       const genres = $('#mb-genres')?.checked ? info.genres : null;
       closeDialog();

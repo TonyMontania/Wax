@@ -16,36 +16,54 @@ use crate::{data_dir, http, open_url};
 
 static MB_LAST: Mutex<Option<Instant>> = Mutex::new(None);
 
-/// MusicBrainz asks for at most 1 request per second.
-pub(crate) fn mb_get(path: &str, query: &[(&str, &str)]) -> Result<Value, String> {
-    {
-        let mut last = MB_LAST.lock().map_err(|e| e.to_string())?;
-        if let Some(t) = *last {
-            let wait = Duration::from_millis(1100).saturating_sub(t.elapsed());
-            std::thread::sleep(wait);
+/// MusicBrainz asks for at most 1 request per second, and when it's overloaded it answers 503
+/// to most of them. Each answer is kept for 30 days, and a busy server is asked again with
+/// longer and longer pauses (what it says in Retry-After, at least) until `patience` runs out.
+pub(crate) fn mb_get_within(path: &str, query: &[(&str, &str)], patience: Duration) -> Result<Value, String> {
+    let key = format!("{path}?{}", query.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join("&"));
+    crate::discover::cached("musicbrainz", &key, 30, || {
+        let end = Instant::now() + patience;
+        let agent = ureq::Agent::new_with_config(
+            ureq::Agent::config_builder().http_status_as_error(false).timeout_global(Some(Duration::from_secs(15))).user_agent(crate::USER_AGENT).build(),
+        );
+        let mut pause = Duration::from_millis(1500);
+        loop {
+            {
+                let mut last = MB_LAST.lock().map_err(|e| e.to_string())?;
+                if let Some(t) = *last {
+                    std::thread::sleep(Duration::from_millis(1100).saturating_sub(t.elapsed()));
+                }
+                *last = Some(Instant::now());
+            }
+            let mut req = agent.get(&format!("https://musicbrainz.org/ws/2/{path}")).query("fmt", "json");
+            for (k, v) in query {
+                req = req.query(*k, *v);
+            }
+            let mut r = req.call().map_err(|e| format!("MusicBrainz: {e}"))?;
+            match r.status().as_u16() {
+                200 => return r.body_mut().read_json::<Value>().map_err(|e| e.to_string()),
+                503 | 429 | 502 | 504 => {
+                    let asked =
+                        r.headers().get("retry-after").and_then(|v| v.to_str().ok()).and_then(|v| v.trim().parse::<u64>().ok()).map(Duration::from_secs).unwrap_or_default();
+                    let wait = pause.max(asked);
+                    if Instant::now() + wait > end {
+                        return Err("MusicBrainz is busy right now".into());
+                    }
+                    std::thread::sleep(wait);
+                    pause = (pause * 2).min(Duration::from_secs(10));
+                }
+                404 => return Err("MusicBrainz doesn't have it".into()),
+                code => return Err(format!("MusicBrainz: error {code}")),
+            }
         }
-        *last = Some(Instant::now());
-    }
-    // If the server is busy (503), retry a couple of times
-    let mut last_err = String::new();
-    for attempt in 0..3 {
-        if attempt > 0 {
-            std::thread::sleep(Duration::from_millis(1500 * attempt));
-        }
-        let mut req = http().get(&format!("https://musicbrainz.org/ws/2/{path}")).query("fmt", "json");
-        for (k, v) in query {
-            req = req.query(*k, *v);
-        }
-        match req.call() {
-            Ok(mut r) => return r.body_mut().read_json().map_err(|e| e.to_string()),
-            Err(ureq::Error::StatusCode(503)) => last_err = "MusicBrainz is busy, try again in a moment".into(),
-            Err(e) => return Err(format!("MusicBrainz: {e}")),
-        }
-    }
-    Err(last_err)
+    })
 }
 
-fn credit(v: &Value) -> (String, Vec<String>) {
+pub(crate) fn mb_get(path: &str, query: &[(&str, &str)]) -> Result<Value, String> {
+    mb_get_within(path, query, Duration::from_secs(20))
+}
+
+pub(crate) fn credit(v: &Value) -> (String, Vec<String>) {
     let mut text = String::new();
     let mut names = Vec::new();
     for c in v.as_array().into_iter().flatten() {
@@ -58,116 +76,6 @@ fn credit(v: &Value) -> (String, Vec<String>) {
         }
     }
     (text, names)
-}
-
-#[derive(Serialize)]
-pub struct MbRelease {
-    id: String,
-    title: String,
-    artist: String,
-    date: String,
-    country: String,
-    tracks: u64,
-    format: String,
-}
-
-#[tauri::command]
-pub async fn mb_search(artist: String, album: String) -> Result<Vec<MbRelease>, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let esc = |s: &str| s.replace('"', "");
-        let q = format!("release:\"{}\" AND artist:\"{}\"", esc(&album), esc(&artist));
-        let v = mb_get("release/", &[("query", &q), ("limit", "12")])?;
-        Ok(v["releases"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .map(|r| MbRelease {
-                id: r["id"].as_str().unwrap_or_default().into(),
-                title: r["title"].as_str().unwrap_or_default().into(),
-                artist: credit(&r["artist-credit"]).0,
-                date: r["date"].as_str().unwrap_or_default().into(),
-                country: r["country"].as_str().unwrap_or_default().into(),
-                tracks: r["track-count"].as_u64().unwrap_or(0),
-                format: r["media"].as_array().into_iter().flatten().filter_map(|m| m["format"].as_str()).collect::<Vec<_>>().join(" + "),
-            })
-            .collect())
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct MbTrack {
-    disc: u64,
-    number: u64,
-    title: String,
-    artist: String,
-    artists: Vec<String>,
-    length_ms: u64,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct MbReleaseDetail {
-    title: String,
-    artist: String,
-    year: u32,
-    genres: Vec<String>,
-    tracks: Vec<MbTrack>,
-}
-
-#[tauri::command]
-pub async fn mb_release(id: String) -> Result<MbReleaseDetail, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let v = mb_get(&format!("release/{id}"), &[("inc", "recordings+artist-credits+genres+release-groups")])?;
-        let mut genres: Vec<(u64, String)> = v["genres"]
-            .as_array()
-            .into_iter()
-            .chain(v["release-group"]["genres"].as_array())
-            .flatten()
-            .filter_map(|g| Some((g["count"].as_u64().unwrap_or(0), g["name"].as_str()?.to_string())))
-            .collect();
-        genres.sort_by_key(|g| std::cmp::Reverse(g.0));
-        let mut gnames: Vec<String> = Vec::new();
-        for (_, g) in genres {
-            let g = g
-                .split(' ')
-                .map(|w| {
-                    let mut c = w.chars();
-                    c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
-                })
-                .collect::<Vec<_>>()
-                .join(" ");
-            if !gnames.contains(&g) && gnames.len() < 3 {
-                gnames.push(g);
-            }
-        }
-        let mut tracks = Vec::new();
-        for m in v["media"].as_array().into_iter().flatten() {
-            let disc = m["position"].as_u64().unwrap_or(1);
-            for t in m["tracks"].as_array().into_iter().flatten() {
-                let (artist, artists) = credit(&t["artist-credit"]);
-                tracks.push(MbTrack {
-                    disc,
-                    number: t["position"].as_u64().unwrap_or(0),
-                    title: t["title"].as_str().unwrap_or_default().into(),
-                    artist,
-                    artists,
-                    length_ms: t["length"].as_u64().unwrap_or(0),
-                });
-            }
-        }
-        Ok(MbReleaseDetail {
-            title: v["title"].as_str().unwrap_or_default().into(),
-            artist: credit(&v["artist-credit"]).0,
-            year: v["date"].as_str().and_then(|d| d.get(..4)).and_then(|y| y.parse().ok()).unwrap_or(0),
-            genres: gnames,
-            tracks,
-        })
-    })
-    .await
-    .map_err(|e| e.to_string())?
 }
 
 /* ───────────── Scrobbling ───────────── */
@@ -483,23 +391,5 @@ mod tests {
         let r = tauri::async_runtime::block_on(lastfm_get("0".repeat(32), "artist.getInfo".into(), params, 0));
         println!("bad key: {r:?}");
         assert!(r.unwrap_err().contains("invalid API key"));
-    }
-
-    #[test]
-    fn musicbrainz_lookup() {
-        if std::env::var("WAX_NET").is_err() {
-            return;
-        }
-        let rt = match tauri::async_runtime::block_on(mb_search("Radiohead".into(), "OK Computer".into())) {
-            Ok(r) => r,
-            Err(e) => panic!("MusicBrainz error: {e}"),
-        };
-        println!("releases: {}", rt.len());
-        for r in rt.iter().take(3) {
-            println!("  {} — {} · {} · {} tracks", r.title, r.artist, r.date, r.tracks);
-        }
-        let d = tauri::async_runtime::block_on(mb_release(rt[0].id.clone())).unwrap();
-        println!("detail: {} · {} · {} · genres {:?} · {} tracks, first: {} ({:?})", d.title, d.artist, d.year, d.genres, d.tracks.len(), d.tracks[0].title, d.tracks[0].artists);
-        assert!(!d.tracks.is_empty());
     }
 }

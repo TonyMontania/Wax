@@ -20,7 +20,7 @@ use tauri_plugin_dialog::DialogExt;
 use crate::{data_dir, file_name, http};
 
 /// Small JSON/text cache in data/cache/<kind>/.
-fn cached<T: Serialize + for<'de> Deserialize<'de>>(kind: &str, key: &str, days: u64, fetch: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+pub(crate) fn cached<T: Serialize + for<'de> Deserialize<'de>>(kind: &str, key: &str, days: u64, fetch: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
     let dir = data_dir().join("cache").join(kind);
     let file = dir.join(format!("{}.json", file_name(key)));
     let fresh = fs::metadata(&file).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age < Duration::from_secs(days * 86400));
@@ -146,14 +146,82 @@ fn album_label(id: u64) -> String {
 /// came out on.
 pub fn releases_of(name: &str, titles: &[String]) -> Result<Option<ArtistReleases>, String> {
     let mine: std::collections::HashSet<String> = titles.iter().map(|t| bare_title(t)).collect();
-    cached("releases", &format!("{name} - {}", mine.len()), 3, || {
+    cached("releases", &format!("{name} - {}", mine.len()), 3, || match deezer_releases(name, titles, &mine) {
+        Ok(Some(r)) => Ok(Some(r)),
+        // Not on Deezer, or Deezer is down: Apple Music
+        Ok(None) => itunes_releases(name, &mine).or(Ok(None)),
+        Err(e) => itunes_releases(name, &mine).map_err(|_| e),
+    })
+}
+
+fn since_date() -> String {
+    SystemTimeDays::date(SystemTimeDays::now() - 760)
+}
+
+/// The same from Apple Music: the artist with that name whose albums match yours
+fn itunes_releases(name: &str, mine: &std::collections::HashSet<String>) -> Result<Option<ArtistReleases>, String> {
+    let get = |q: &[(&str, &str)], url: &str| -> Result<Value, String> {
+        let mut r = http().get(url);
+        for (k, v) in q {
+            r = r.query(*k, *v);
+        }
+        r.call().map_err(|e| format!("Apple Music: {e}"))?.body_mut().read_json::<Value>().map_err(|e| e.to_string())
+    };
+    let v = get(&[("term", name), ("entity", "musicArtist"), ("limit", "10")], "https://itunes.apple.com/search")?;
+    let want = simple(name);
+    let mut best: Option<(usize, Vec<Value>)> = None;
+    for a in v["results"].as_array().into_iter().flatten().filter(|a| simple(a["artistName"].as_str().unwrap_or("")) == want).take(4) {
+        let Some(id) = a["artistId"].as_u64() else { continue };
+        let albums: Vec<Value> = get(&[("id", &id.to_string()), ("entity", "album"), ("limit", "200")], "https://itunes.apple.com/lookup")?["results"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|x| x["wrapperType"] == "collection")
+            .cloned()
+            .collect();
+        let matches = albums.iter().filter(|x| mine.contains(&bare_title(x["collectionName"].as_str().unwrap_or("")))).count();
+        if matches > 0 && best.as_ref().is_none_or(|b| matches > b.0) {
+            best = Some((matches, albums));
+        }
+    }
+    let Some((_, albums)) = best else { return Ok(None) };
+    let since = since_date();
+    let mut seen = std::collections::HashSet::new();
+    let mut releases: Vec<Release> = albums
+        .iter()
+        // Albums of other people where the artist only appears are listed too: not theirs
+        .filter(|a| simple(a["artistName"].as_str().unwrap_or("")).starts_with(&want))
+        .filter(|a| a["releaseDate"].as_str().unwrap_or("").get(..10).unwrap_or("") >= since.as_str())
+        .filter(|a| !mine.contains(&bare_title(a["collectionName"].as_str().unwrap_or(""))))
+        .filter(|a| seen.insert(bare_title(a["collectionName"].as_str().unwrap_or(""))))
+        .map(|a| {
+            let n = a["trackCount"].as_u64().unwrap_or(0);
+            Release {
+                title: a["collectionName"].as_str().unwrap_or("").trim_end_matches(" - Single").trim_end_matches(" - EP").into(),
+                date: a["releaseDate"].as_str().unwrap_or("").get(..10).unwrap_or("").into(),
+                kind: (if n <= 3 {
+                    "single"
+                } else if n <= 6 {
+                    "ep"
+                } else {
+                    "album"
+                })
+                .into(),
+                cover: a["artworkUrl100"].as_str().unwrap_or("").replace("100x100bb", "250x250bb"),
+                link: a["collectionViewUrl"].as_str().unwrap_or("").into(),
+            }
+        })
+        .collect();
+    releases.sort_by(|a, b| b.date.cmp(&a.date));
+    Ok(Some(ArtistReleases { name: name.to_string(), releases }))
+}
+
+fn deezer_releases(name: &str, titles: &[String], mine: &std::collections::HashSet<String>) -> Result<Option<ArtistReleases>, String> {
+    {
         let Some(artist) = deezer_artist(name, titles)? else { return Ok(None) };
         let v = dz_get(&format!("https://api.deezer.com/artist/{}/albums", artist.id), "200")?;
         let all: Vec<&Value> = v["data"].as_array().into_iter().flatten().collect();
-        let since = {
-            let days = SystemTimeDays::now() - 760;
-            SystemTimeDays::date(days)
-        };
+        let since = since_date();
         // Labels of the releases you have (a few are enough)
         let labels: std::collections::HashSet<String> = all
             .iter()
@@ -178,7 +246,7 @@ pub fn releases_of(name: &str, titles: &[String]) -> Result<Option<ArtistRelease
             .collect();
         releases.sort_by(|a, b| b.date.cmp(&a.date));
         Ok(Some(ArtistReleases { name: name.to_string(), releases }))
-    })
+    }
 }
 
 /// Days since 1970 and back to "YYYY-MM-DD" (no date library needed for this)
@@ -221,6 +289,9 @@ pub struct Credits {
     artist: String,
     url: String,
     credits: Vec<Credit>,
+    /// "musicbrainz", "discogs" or "deezer"
+    #[serde(default)]
+    source: String,
 }
 
 fn add(list: &mut Vec<Credit>, role: &str, name: &str) {
@@ -250,44 +321,152 @@ fn role_name(rel: &Value) -> String {
     c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
 }
 
-/// Who wrote, produced and played on a song, from MusicBrainz. Cached for 30 days.
+fn mb_credits(artist: &str, title: &str, duration_ms: u64) -> Result<Option<Credits>, String> {
+    let q = format!("recording:\"{}\" AND artist:\"{}\"", title.replace('"', ""), artist.replace('"', ""));
+    let v = crate::online::mb_get_within("recording", &[("query", &q), ("limit", "15")], Duration::from_secs(10))?;
+    let recs = v["recordings"].as_array().cloned().unwrap_or_default();
+    // Best match: high score and the closest length
+    let best = recs.iter().filter(|r| r["score"].as_u64().unwrap_or(0) >= 80).min_by_key(|r| {
+        let len = r["length"].as_u64().unwrap_or(0);
+        if duration_ms == 0 || len == 0 {
+            5000
+        } else {
+            len.abs_diff(duration_ms)
+        }
+    });
+    let Some(id) = best.and_then(|r| r["id"].as_str()) else { return Ok(None) };
+    let r = crate::online::mb_get_within(&format!("recording/{id}"), &[("inc", "artist-credits+artist-rels+work-rels+work-level-rels")], Duration::from_secs(10))?;
+    let mut credits: Vec<Credit> = Vec::new();
+    for w in r["relations"].as_array().into_iter().flatten().filter(|x| x["target-type"] == "work") {
+        for wr in w["work"]["relations"].as_array().into_iter().flatten().filter(|x| x["target-type"] == "artist") {
+            let role = match wr["type"].as_str().unwrap_or("") {
+                "composer" => "Composer",
+                "lyricist" => "Lyricist",
+                "writer" => "Writer",
+                "arranger" => "Arranger",
+                _ => continue,
+            };
+            add(&mut credits, role, wr["artist"]["name"].as_str().unwrap_or(""));
+        }
+    }
+    for rel in r["relations"].as_array().into_iter().flatten().filter(|x| x["target-type"] == "artist") {
+        add(&mut credits, &role_name(rel), rel["artist"]["name"].as_str().unwrap_or(""));
+    }
+    let artist_credit: String =
+        r["artist-credit"].as_array().into_iter().flatten().map(|c| format!("{}{}", c["name"].as_str().unwrap_or(""), c["joinphrase"].as_str().unwrap_or(""))).collect();
+    Ok(Some(Credits {
+        title: r["title"].as_str().unwrap_or(title).into(),
+        artist: artist_credit,
+        url: format!("https://musicbrainz.org/recording/{id}"),
+        credits,
+        source: "musicbrainz".into(),
+    }))
+}
+
+/// Discogs: the credits of the release that has the song, the album's and the song's own
+fn discogs_credits(artist: &str, title: &str, token: &str) -> Result<Option<Credits>, String> {
+    use crate::albuminfo::{discogs_get, discogs_name};
+    let v = discogs_get("database/search", &[("type", "release"), ("artist", artist), ("track", title), ("per_page", "5")], token)?;
+    let Some(id) = v["results"].as_array().and_then(|r| r.first()).and_then(|r| r["id"].as_u64()) else { return Ok(None) };
+    let r = discogs_get(&format!("releases/{id}"), &[], token)?;
+    let want = simple(title);
+    let track = r["tracklist"].as_array().into_iter().flatten().find(|t| simple(t["title"].as_str().unwrap_or("")) == want);
+    let mut credits: Vec<Credit> = Vec::new();
+    let mut take = |list: &Value, only_whole: bool| {
+        for x in list.as_array().into_iter().flatten() {
+            // Album credits that name tracks ("A1, B3") only count for those
+            let tracks = x["tracks"].as_str().unwrap_or("");
+            if only_whole && !tracks.is_empty() {
+                let pos = track.and_then(|t| t["position"].as_str()).unwrap_or("#");
+                if !tracks.split([',', ' ']).any(|p| p.trim() == pos) {
+                    continue;
+                }
+            }
+            for role in x["role"].as_str().unwrap_or("").split(',') {
+                let role = role.split('[').next().unwrap_or("").trim();
+                if !role.is_empty() {
+                    add(&mut credits, role, &discogs_name(x["name"].as_str().unwrap_or("")));
+                }
+            }
+        }
+    };
+    if let Some(t) = track {
+        take(&t["extraartists"], false);
+    }
+    take(&r["extraartists"], true);
+    if credits.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(Credits {
+        title: track.and_then(|t| t["title"].as_str()).unwrap_or(title).into(),
+        artist: artist.into(),
+        url: r["uri"].as_str().unwrap_or("https://www.discogs.com").into(),
+        credits,
+        source: "discogs".into(),
+    }))
+}
+
+/// Deezer only knows who sings: the main artist and who is featured
+fn deezer_credits(artist: &str, title: &str) -> Result<Option<Credits>, String> {
+    let v: Value = http()
+        .get("https://api.deezer.com/search/track")
+        .query("q", format!("artist:\"{artist}\" track:\"{title}\""))
+        .query("limit", "5")
+        .call()
+        .map_err(|e| e.to_string())?
+        .body_mut()
+        .read_json()
+        .map_err(|e| e.to_string())?;
+    let (sa, st) = (simple(artist), simple(title));
+    let Some(id) = v["data"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|t| simple(t["artist"]["name"].as_str().unwrap_or("")) == sa && simple(t["title"].as_str().unwrap_or("")).starts_with(&st))
+        .and_then(|t| t["id"].as_u64())
+    else {
+        return Ok(None);
+    };
+    let t: Value = http().get(&format!("https://api.deezer.com/track/{id}")).call().map_err(|e| e.to_string())?.body_mut().read_json().map_err(|e| e.to_string())?;
+    let mut credits = Vec::new();
+    for c in t["contributors"].as_array().into_iter().flatten() {
+        let role = if c["role"] == "Main" { "Artist" } else { "Featured artist" };
+        add(&mut credits, role, c["name"].as_str().unwrap_or(""));
+    }
+    if credits.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(Credits { title: t["title"].as_str().unwrap_or(title).into(), artist: artist.into(), url: t["link"].as_str().unwrap_or("").into(), credits, source: "deezer".into() }))
+}
+
+/// Who wrote, produced and played on a song: MusicBrainz, else Discogs (with the user's token),
+/// else Deezer (only who sings). Cached for 30 days; nothing is kept when every source failed.
 #[tauri::command]
-pub async fn song_credits(artist: String, title: String, duration_ms: u64) -> Result<Option<Credits>, String> {
+pub async fn song_credits(artist: String, title: String, duration_ms: u64, discogs: Option<String>) -> Result<Option<Credits>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         cached("credits", &format!("{artist} - {title}"), 30, || {
-            let q = format!("recording:\"{}\" AND artist:\"{}\"", title.replace('"', ""), artist.replace('"', ""));
-            let v = crate::online::mb_get("recording", &[("query", &q), ("limit", "15")])?;
-            let recs = v["recordings"].as_array().cloned().unwrap_or_default();
-            // Best match: high score and the closest length
-            let best = recs.iter().filter(|r| r["score"].as_u64().unwrap_or(0) >= 80).min_by_key(|r| {
-                let len = r["length"].as_u64().unwrap_or(0);
-                if duration_ms == 0 || len == 0 {
-                    5000
-                } else {
-                    len.abs_diff(duration_ms)
-                }
-            });
-            let Some(id) = best.and_then(|r| r["id"].as_str()) else { return Ok(None) };
-            let r = crate::online::mb_get(&format!("recording/{id}"), &[("inc", "artist-credits+artist-rels+work-rels+work-level-rels")])?;
-            let mut credits: Vec<Credit> = Vec::new();
-            for w in r["relations"].as_array().into_iter().flatten().filter(|x| x["target-type"] == "work") {
-                for wr in w["work"]["relations"].as_array().into_iter().flatten().filter(|x| x["target-type"] == "artist") {
-                    let role = match wr["type"].as_str().unwrap_or("") {
-                        "composer" => "Composer",
-                        "lyricist" => "Lyricist",
-                        "writer" => "Writer",
-                        "arranger" => "Arranger",
-                        _ => continue,
-                    };
-                    add(&mut credits, role, wr["artist"]["name"].as_str().unwrap_or(""));
+            let mut errors = Vec::new();
+            match mb_credits(&artist, &title, duration_ms) {
+                Ok(Some(c)) if !c.credits.is_empty() => return Ok(Some(c)),
+                Ok(_) => {}
+                Err(e) => errors.push(e),
+            }
+            if let Some(tok) = discogs.as_deref().filter(|t| !t.trim().is_empty()) {
+                match discogs_credits(&artist, &title, tok) {
+                    Ok(Some(c)) => return Ok(Some(c)),
+                    Ok(None) => {}
+                    Err(e) => errors.push(e),
                 }
             }
-            for rel in r["relations"].as_array().into_iter().flatten().filter(|x| x["target-type"] == "artist") {
-                add(&mut credits, &role_name(rel), rel["artist"]["name"].as_str().unwrap_or(""));
+            match deezer_credits(&artist, &title) {
+                Ok(Some(c)) => Ok(Some(c)),
+                Ok(None) if errors.is_empty() => Ok(None),
+                Ok(None) => Err(errors.join(" · ")),
+                Err(e) => {
+                    errors.push(format!("Deezer: {e}"));
+                    Err(errors.join(" · "))
+                }
             }
-            let artist_credit: String =
-                r["artist-credit"].as_array().into_iter().flatten().map(|c| format!("{}{}", c["name"].as_str().unwrap_or(""), c["joinphrase"].as_str().unwrap_or(""))).collect();
-            Ok(Some(Credits { title: r["title"].as_str().unwrap_or(&title).into(), artist: artist_credit, url: format!("https://musicbrainz.org/recording/{id}"), credits }))
         })
     })
     .await
@@ -544,9 +723,18 @@ mod tests {
         let prof = tauri::async_runtime::block_on(autoeq_profile(hd600.path.clone())).unwrap();
         println!("AutoEQ: {} models · HD 600 preamp {} dB, {} filters", idx.len(), prof.preamp, prof.filters.len());
         assert!(idx.len() > 1000 && prof.filters.len() >= 5);
-        let c = tauri::async_runtime::block_on(song_credits("Radiohead".into(), "Paranoid Android".into(), 383_000)).unwrap().unwrap();
+        let c = tauri::async_runtime::block_on(song_credits("Radiohead".into(), "Paranoid Android".into(), 383_000, None)).unwrap().unwrap();
         println!("credits for {} — {}: {}", c.title, c.artist, c.credits.iter().map(|x| format!("{}: {}", x.role, x.names.join(", "))).collect::<Vec<_>>().join(" | "));
         assert!(!c.credits.is_empty());
+        // New releases from Apple Music: found by matching your albums
+        let mine: std::collections::HashSet<String> = ["AM", "Humbug"].iter().map(|t| bare_title(t)).collect();
+        let it = itunes_releases("Arctic Monkeys", &mine).unwrap().expect("Arctic Monkeys on Apple Music");
+        println!("Apple Music releases: {}", it.releases.iter().map(|r| format!("{} ({})", r.title, r.date)).collect::<Vec<_>>().join(", "));
+        assert!(itunes_releases("Arctic Monkeys", &["zzqx not an album".into()].into_iter().collect()).unwrap().is_none());
+        // When MusicBrainz is down, Deezer still knows who sings
+        let dz = deezer_credits("Drake", "Nice For What").unwrap().unwrap();
+        assert_eq!(dz.source, "deezer");
+        assert!(dz.credits.iter().any(|c| c.names.iter().any(|n| n == "Drake")));
     }
     #[test]
     fn folding() {

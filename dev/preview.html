@@ -88,6 +88,13 @@
     audio_props: ({ path }) => /\.flac$/i.test(path) ? { format: 'Flac', bitrate: 2100, sampleRate: 96000, bitDepth: 24, channels: 2, duration: 240, size: 6e7 } : { format: 'Mpeg', bitrate: 320, sampleRate: 44100, bitDepth: 0, channels: 2, duration: 240, size: 9e6 },
     audio_rate: () => 48000,
     load_analysis: () => ({}),
+    set_discogs_token: () => null,
+    album_search: () => new Promise(r => setTimeout(() => r({ releases: [
+      { source: 'deezer', id: '1', title: 'AM', artist: 'Arctic Monkeys', date: '', country: '', tracks: 12, format: 'album', thumb: '' },
+      { source: 'itunes', id: '2', title: 'AM', artist: 'Arctic Monkeys', date: '2013-09-09', country: 'USA', tracks: 12, format: 'Album', thumb: '' },
+      { source: 'itunes', id: '3', title: 'AM (Deluxe)', artist: 'Arctic Monkeys', date: '2013-09-09', country: 'USA', tracks: 14, format: 'Album', thumb: '' }],
+      failed: [['musicbrainz', 'MusicBrainz is busy right now']] }), 500)),
+    album_release: ({ source }) => ({ source, title: 'AM', artist: 'Arctic Monkeys', year: 2013, genres: ['Alternative'], label: 'Domino', tracks: Array.from({ length: 12 }, (_, i) => ({ disc: 1, number: i + 1, title: 'Track ' + (i + 1), artist: 'Arctic Monkeys', artists: ['Arctic Monkeys'], lengthMs: 200000 })) }),
     cast_discover: () => new Promise(r => setTimeout(() => r([{ id: 'cc1', name: 'Living room TV', kind: 'chromecast', addr: '10.0.0.7:8009', model: 'Chromecast' }, { id: 'dl1', name: 'Kitchen', kind: 'dlna', addr: 'http://10.0.0.5:1400/c', model: 'Play:1' }]), 600)),
     cast_connect: () => null, cast_load: () => null, cast_cmd: () => null, cast_volume: () => null, cast_disconnect: () => null,
     sync_finish: ({ keep }) => ({ removed: 2, errors: [], kept: keep.length }),

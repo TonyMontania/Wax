@@ -241,6 +241,56 @@ fn deezer_album_cover(artist: &str, album: &str) -> Option<Vec<u8>> {
     None
 }
 
+/// Apple Music's cover, when Deezer doesn't have the album (or doesn't answer)
+fn itunes_album_cover(artist: &str, album: &str) -> Option<Vec<u8>> {
+    let (sa, sb) = (simple(artist), simple(album));
+    let v: serde_json::Value = http()
+        .get("https://itunes.apple.com/search")
+        .query("term", format!("{artist} {album}"))
+        .query("entity", "album")
+        .query("limit", "15")
+        .call()
+        .ok()?
+        .body_mut()
+        .read_json()
+        .ok()?;
+    let list = v["results"].as_array()?;
+    let name = |a: &serde_json::Value, k: &str| simple(a[k].as_str().unwrap_or(""));
+    let best = list
+        .iter()
+        .find(|a| name(a, "collectionName") == sb && name(a, "artistName") == sa)
+        .or_else(|| list.iter().find(|a| name(a, "collectionName").starts_with(&sb) && name(a, "artistName").contains(&sa)))?;
+    download(&best["artworkUrl100"].as_str()?.replace("100x100bb", "1200x1200bb"))
+}
+
+/// An album's cover online: Deezer, else Apple Music
+fn online_album_cover(artist: &str, album: &str) -> Option<Vec<u8>> {
+    deezer_album_cover(artist, album).or_else(|| itunes_album_cover(artist, album))
+}
+
+/// The artist's photo on Discogs (only with the user's token): the artist with that exact name
+/// whose releases include one of yours, so it's never a namesake's
+fn discogs_artist_picture(name: &str, titles: &[String]) -> Option<Vec<u8>> {
+    use crate::albuminfo::{discogs_get, discogs_name, discogs_token};
+    let token = discogs_token()?;
+    let want = simple(name);
+    let v = discogs_get("database/search", &[("type", "artist"), ("q", name), ("per_page", "10")], &token).ok()?;
+    let mine: Vec<String> = titles.iter().map(|t| simple(t)).filter(|t| !t.is_empty()).collect();
+    for a in v["results"].as_array()?.iter().filter(|a| simple(&discogs_name(a["title"].as_str().unwrap_or(""))) == want) {
+        let img = a["cover_image"].as_str().filter(|u| !u.is_empty() && !u.contains("spacer.gif"))?;
+        let id = a["id"].as_u64()?;
+        let ok = mine.is_empty()
+            || discogs_get(&format!("artists/{id}/releases"), &[("per_page", "100")], &token)
+                .ok()
+                .and_then(|r| r["releases"].as_array().cloned())
+                .is_some_and(|rs| rs.iter().any(|r| mine.contains(&simple(r["title"].as_str().unwrap_or("")))));
+        if ok {
+            return download(img);
+        }
+    }
+    None
+}
+
 /// The photo of *your* artist on Deezer (see discover::deezer_artist): never a namesake's
 fn deezer_artist_picture(name: &str, titles: &[String]) -> Option<Vec<u8>> {
     let a = crate::discover::deezer_artist(name, titles).ok()??;
@@ -321,7 +371,7 @@ fn cover_for(path: &Path, size: u32, online: Option<OnlineCover>, shared: Option
     if bytes.is_none() {
         mark("covers", &name, |e| e.none = true);
         if let Some(o) = online.filter(|_| !known.nonet) {
-            match deezer_album_cover(&o.artist, &o.album) {
+            match online_album_cover(&o.artist, &o.album) {
                 Some(b) => {
                     if o.save_to_folder {
                         if let Some(folder) = path.parent() {
@@ -372,9 +422,9 @@ fn old_artist_key(name: &str) -> String {
     path_hash(Path::new(&format!("artist:{}", name.to_lowercase())))
 }
 
-/// Full-size image for an album (to embed it): embedded, the folder's, or Deezer's.
+/// Full-size image for an album (to embed it): embedded, the folder's, or online (Deezer, Apple Music).
 pub fn album_image(path: &Path, shared: Option<&str>, online: Option<(&str, &str)>) -> Option<Vec<u8>> {
-    cover_source(path, shared).or_else(|| online.and_then(|(artist, album)| deezer_album_cover(artist, album)))
+    cover_source(path, shared).or_else(|| online.and_then(|(artist, album)| online_album_cover(artist, album)))
 }
 
 #[derive(Deserialize)]
@@ -450,7 +500,8 @@ pub async fn get_artist_image(name: String, dir: Option<String>, size: u32, onli
             }
         }
         if bytes.is_none() && online && !known.nonet {
-            bytes = deezer_artist_picture(&name, &titles.unwrap_or_default());
+            let titles = titles.unwrap_or_default();
+            bytes = deezer_artist_picture(&name, &titles).or_else(|| discogs_artist_picture(&name, &titles));
             if bytes.is_none() {
                 mark("artists", &key, |e| e.nonet = true);
             }
@@ -493,23 +544,23 @@ struct DzArtistFull {
     nb_fan: u64,
 }
 
-/// Images to choose from on Deezer: album covers (`kind = "album"`) or artist photos.
+/// Images to choose from on Deezer (and Apple Music for covers): album covers (`kind = "album"`) or artist photos.
 #[tauri::command]
 pub async fn image_candidates(kind: String, artist: String, album: String, titles: Option<Vec<String>>) -> Result<Vec<Candidate>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let empty = |u: &Option<String>| u.as_deref().is_none_or(|u| u.contains("//images") || u.ends_with("//"));
         if kind == "album" {
             let mut out: Vec<Candidate> = Vec::new();
+            let mut deezer_err = None;
             for q in [format!("artist:\"{artist}\" album:\"{album}\""), format!("{artist} {album}"), album.clone()] {
-                let list: DzList<DzAlbumFull> = http()
-                    .get("https://api.deezer.com/search/album")
-                    .query("q", &q)
-                    .query("limit", "24")
-                    .call()
-                    .map_err(|e| format!("Deezer: {e}"))?
-                    .body_mut()
-                    .read_json()
-                    .map_err(|e| e.to_string())?;
+                let list: DzList<DzAlbumFull> =
+                    match http().get("https://api.deezer.com/search/album").query("q", &q).query("limit", "24").call().and_then(|mut r| r.body_mut().read_json()) {
+                        Ok(l) => l,
+                        Err(e) => {
+                            deezer_err = Some(format!("Deezer: {e}"));
+                            break;
+                        }
+                    };
                 for a in list.data.into_iter().filter(|a| !empty(&a.cover_xl)) {
                     let url = a.cover_xl.clone().unwrap_or_default();
                     if !out.iter().any(|c| c.url == url) {
@@ -520,7 +571,29 @@ pub async fn image_candidates(kind: String, artist: String, album: String, title
                     break;
                 }
             }
-            Ok(out)
+            // Apple Music's too: other editions, and whatever Deezer doesn't have
+            if let Ok(v) = http()
+                .get("https://itunes.apple.com/search")
+                .query("term", format!("{artist} {album}"))
+                .query("entity", "album")
+                .query("limit", "12")
+                .call()
+                .and_then(|mut r| r.body_mut().read_json::<serde_json::Value>())
+            {
+                for a in v["results"].as_array().into_iter().flatten() {
+                    let Some(art) = a["artworkUrl100"].as_str() else { continue };
+                    out.push(Candidate {
+                        title: a["collectionName"].as_str().unwrap_or("").into(),
+                        sub: format!("{} · Apple Music", a["artistName"].as_str().unwrap_or("")),
+                        thumb: art.replace("100x100bb", "250x250bb"),
+                        url: art.replace("100x100bb", "1200x1200bb"),
+                    });
+                }
+            }
+            match deezer_err {
+                Some(e) if out.is_empty() => Err(e),
+                _ => Ok(out),
+            }
         } else {
             // Only artists with exactly that name; yours (its music matches your library) first
             let list: DzList<DzArtistFull> = http()
@@ -949,5 +1022,8 @@ mod tests {
         let none = deezer_artist_picture("zzqx artist that does not exist 123", &["x".into()]).map(|b| b.len());
         println!("Radiohead photo: {a:?} bytes · Discovery cover: {c:?} bytes · missing artist: {none:?}");
         assert!(a.unwrap_or(0) > 5000 && c.unwrap_or(0) > 5000 && none.is_none());
+        let it = itunes_album_cover("Daft Punk", "Discovery").map(|b| b.len());
+        println!("Discovery cover on Apple Music: {it:?} bytes");
+        assert!(it.unwrap_or(0) > 50_000);
     }
 }

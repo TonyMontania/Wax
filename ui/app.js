@@ -1263,7 +1263,7 @@ function albumMenu(x, y, key) {
     { label: 'Add to Your Favorites', act: () => toggleFav(a.tracks) },
     '-',
     { label: 'Edit album info…', act: () => editTags(a.tracks) },
-    { label: 'Fill in from MusicBrainz…', act: () => musicBrainz(a.tracks) },
+    { label: 'Find album info online…', act: () => albumInfo(a.tracks) },
     { label: 'Organize files…', act: () => organize(a.tracks) },
     { label: 'Download lyrics…', act: () => batchLyrics(a.tracks) },
     { label: 'Change cover…', act: () => imagePicker({ kind: 'album', key }) },
@@ -1729,7 +1729,7 @@ function genreTile(g) {
 Object.assign(VIEWS, {
   genres() {
     view.classList.add('gradient');
-    if (!S.genres.length) return `<div class="page-h"><h1>Genres</h1></div><div class="empty"><h2>No genres</h2><p>Your files don't have a genre in their tags. You can add it with "Edit info" or from MusicBrainz.</p></div>`;
+    if (!S.genres.length) return `<div class="page-h"><h1>Genres</h1></div><div class="empty"><h2>No genres</h2><p>Your files don't have a genre in their tags. You can add it with "Edit info" or "Find album info online".</p></div>`;
     return `<div class="page-h"><h1>Genres &amp; Moods</h1>
       <div class="tabs"><span class="tab" data-go="browse">Overview</span><span class="tab on">Genres</span><span class="tab" data-go="albums">Albums</span><span class="tab" data-go="artists">Artists</span></div></div>
       <div class="ggrid">${S.genres.map(genreTile).join('')}</div>`;
@@ -1858,6 +1858,7 @@ const extrasLoaded = new Promise(r => { extrasReady = r; });
   if (!S.prefs.shortcuts) S.prefs.shortcuts = { ...DEFAULT_SHORTCUTS };
   S.fav = new Set(S.prefs.favorites || []);
   if (typeof applyLang === 'function') applyLang();
+  if (S.prefs.discogsToken) invoke('set_discogs_token', { token: S.prefs.discogsToken }).catch(() => {});
   await audio.init();
   invoke('app_info').then(i => { S.appInfo = i; }).catch(() => {});
   invoke('autostart_enabled').then(on => { S.autostart = on; }).catch(() => {});

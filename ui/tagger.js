@@ -179,7 +179,7 @@ async function txClick(e) {
       '-',
       { label: 'Tags from the file names…', act: () => leave(() => tagsFromFilename(idxs)) },
       { label: 'Rename the files from the tags…', act: () => leave(() => renameFromTags(idxs)) },
-      { label: 'Fill in from MusicBrainz…', act: () => leave(() => musicBrainz(idxs)), disabled: new Set(TX.ts.map(albumKeyOf)).size !== 1 },
+      { label: 'Find album info online…', act: () => leave(() => albumInfo(idxs)), disabled: new Set(TX.ts.map(albumKeyOf)).size !== 1 },
     ]);
     const m = $('#menu'); if (m) m.style.top = Math.max(4, r.top - m.getBoundingClientRect().height - 6) + 'px';
   }

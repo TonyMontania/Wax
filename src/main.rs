@@ -15,6 +15,7 @@
 // Everything is saved to the `data` folder next to the executable (portable).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod albuminfo;
 mod analysis;
 mod audio;
 mod cast;
@@ -52,7 +53,8 @@ pub fn test_audio_dir() -> String {
     std::env::var("WAX_TEST_AUDIO").unwrap_or_else(|_| concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures").to_string())
 }
 
-pub const USER_AGENT: &str = concat!("Wax/", env!("CARGO_PKG_VERSION"), " ( local music player )");
+/// With a contact, as MusicBrainz and Discogs ask: clients without one are served last
+pub const USER_AGENT: &str = concat!("Wax/", env!("CARGO_PKG_VERSION"), " ( https://github.com/TonyMontania/Wax )");
 
 /// How this copy of Wax was installed (decides where data goes and how it updates itself).
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -393,8 +395,9 @@ fn main() {
             player::start_loudness_scan,
             player::stop_loudness_scan,
             player::media_update,
-            online::mb_search,
-            online::mb_release,
+            albuminfo::album_search,
+            albuminfo::album_release,
+            albuminfo::set_discogs_token,
             online::scrobble,
             online::lastfm_auth_start,
             online::lastfm_auth_finish,

@@ -18,7 +18,7 @@ async function imagePicker({ kind, key, name }) {
   const fileName = kind === 'album' ? (album.shared ? safeName(album.title) + '.jpg' : 'cover.jpg') : 'artist.jpg';
   let chosen = null;
   const d = dialog(`<h2>${kind === 'album' ? `Cover for "${esc(album.title)}"` : `Photo of ${esc(name)}`}</h2>
-    <p class="sub">Pick one from Deezer or use an image of your own.</p>
+    <p class="sub">Pick one from Deezer or Apple Music, or use an image of your own.</p>
     <div class="pick-grid${kind === 'artist' ? ' round' : ''}" id="pick-grid"><div class="ly-status"><span class="spin"></span></div></div>
     ${folder ? `<label class="chk"><input type="checkbox" id="pick-folder"> Also save it as <b>${esc(fileName)}</b> in the ${kind === 'album' ? 'album' : 'artist'} folder (other players use it too)</label>` : ''}
     ${kind === 'album' ? `<label class="chk"><input type="checkbox" id="pick-embed"> Also put it inside the files (replaces the cover they have)</label>` : ''}
@@ -28,7 +28,7 @@ async function imagePicker({ kind, key, name }) {
   invoke('image_candidates', { kind, artist: artist || '', album: album?.title || '', titles: kind === 'artist' ? artistTitles(artist) : null }).then(list => {
     const g = $('#pick-grid', d); if (!g) return;
     g.innerHTML = list.length ? list.map((c, i) => `<div class="pick" data-pick="${i}" title="${esc(c.title)} — ${esc(c.sub)}"><img src="${esc(c.thumb)}" loading="lazy"><div class="t">${esc(c.title)}</div><div class="s">${esc(c.sub)}</div></div>`).join('')
-      : `<p class="sub">Deezer has nothing for this. Choose a file of your own.</p>`;
+      : `<p class="sub">Nothing found online. Choose a file of your own.</p>`;
     g._list = list;
   }).catch(e => { const g = $('#pick-grid', d); if (g) g.innerHTML = `<p class="sub">${esc(String(e))}</p>`; });
   const apply = async source => {
@@ -423,7 +423,7 @@ async function renderWrapped(year) {
   hydrate(box);
 }
 
-/* ───────────── New releases of your artists (Deezer) ───────────── */
+/* ───────────── New releases of your artists (Deezer, else Apple Music) ───────────── */
 const REL = { data: new Map(), running: false, done: false };
 const editionFree = s => normTitle(String(s).replace(/\s*[([][^)\]]*(deluxe|edition|remaster|expanded|anniversary|version|bonus)[^)\]]*[)\]]/gi, ''));
 VIEWS.releases = () => {
@@ -431,7 +431,7 @@ VIEWS.releases = () => {
   const months = +S.prefs.relMonths || 6;
   return `<div class="page-h"><h1>Browse</h1>
     <div class="tabs"><span class="tab" data-go="browse">Overview</span><span class="tab on">New Releases</span><span class="tab" data-go="albums">Albums</span><span class="tab" data-go="genres">Genres</span><span class="tab" data-go="artists">Artists</span><span class="tab" data-go="radio">Radio</span></div>
-    <div class="row"><span class="sub">Releases of the artists in your library that you don't have yet (from Deezer).</span><span class="grow"></span>
+    <div class="row"><span class="sub">Releases of the artists in your library that you don't have yet (from Deezer and Apple Music).</span><span class="grow"></span>
       <select class="sel" id="rel-months">${[[1, 'Last month'], [3, 'Last 3 months'], [6, 'Last 6 months'], [12, 'Last year'], [24, 'Last 2 years']].map(([v, l]) => `<option value="${v}" ${v === months ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <label class="chk inline"><input type="checkbox" id="rel-singles" ${S.prefs.relSingles !== false ? 'checked' : ''}> Singles</label></div></div>
     <div id="rel-body"></div>`;
@@ -478,7 +478,7 @@ function renderReleases() {
   }
   items.sort((a, b) => b.date.localeCompare(a.date));
   const prog = REL.progress ? `<p class="sub">Checking your artists… ${REL.progress[0]} of ${REL.progress[1]}</p>` : '';
-  box.innerHTML = prog + (items.length ? `<div class="grid">${items.map(x => `<div class="card" data-action="open-link" data-arg="${esc(x.link)}" title="Open on Deezer">
+  box.innerHTML = prog + (items.length ? `<div class="grid">${items.map(x => `<div class="card" data-action="open-link" data-arg="${esc(x.link)}" title="Open online">
       <div class="cv has-img" style="background-image:url('${esc(x.cover)}')">${x.date > today ? '<span class="soon">Upcoming</span>' : ''}</div>
       <div class="t">${esc(x.title)}</div><div class="s"><span class="lnk" data-go="artist" data-arg="${esc(x.artist)}">${esc(x.artist)}</span> · ${esc(x.kind === 'ep' ? 'EP' : x.kind[0].toUpperCase() + x.kind.slice(1))} · ${esc(x.date)}</div></div>`).join('')}</div>`
     : REL.running ? '<div class="ly-status"><span class="spin"></span></div>' : `<div class="empty"><h2>Nothing new</h2><p>None of your artists released something you don't have in this period.</p></div>`);
@@ -510,13 +510,13 @@ async function showCredits(t) {
   const d = dialog(`<h2>Credits</h2><p class="sub">${esc(t.title)} — ${esc(t.artist)}</p><div class="ly-status"><span class="spin"></span></div>`);
   modalBg.onclick = e => { const l = e.target.closest('[data-action="open-link"]'); if (l) { invoke('open_link', { url: l.dataset.arg }); return; } if (e.target === modalBg || e.target.closest('[data-d]')) closeDialog(); };
   let c;
-  try { c = await invoke('song_credits', { artist: t._artists[0] || t.artist, title: t.title, durationMs: Math.round((t.duration || 0) * 1000) }); }
+  try { c = await invoke('song_credits', { artist: t._artists[0] || t.artist, title: t.title, durationMs: Math.round((t.duration || 0) * 1000), discogs: S.prefs.discogsToken || null }); }
   catch (e) { d.innerHTML = `<h2>Credits</h2><p class="sub">${esc(String(e))}</p><div class="btns"><span class="grow"></span><button class="btn btn-ghost" data-d="x">Close</button></div>`; return; }
   if (!modalBg.classList.contains('open')) return;
   d.innerHTML = `<h2>Credits</h2><p class="sub">${esc(t.title)} — ${esc(t.artist)}</p>
     ${c && c.credits.length ? `<div class="credits">${c.credits.map(x => `<div class="cr"><div class="k">${esc(x.role)}</div><div>${x.names.map(n => artistHtml(n)).join(', ')}</div></div>`).join('')}</div>`
-      : `<p class="sub">MusicBrainz ${c ? "doesn't have credits for this recording yet" : "doesn't know this song"}.</p>`}
-    <div class="btns">${c ? `<span class="lnk" data-action="open-link" data-arg="${esc(c.url)}">See it on MusicBrainz</span>` : ''}<span class="grow"></span><button class="btn btn-ghost" data-d="x">Close</button></div>`;
+      : `<p class="sub">${c ? "There are no credits for this recording yet" : "No source knows this song"} (MusicBrainz, ${S.prefs.discogsToken ? 'Discogs, ' : ''}Deezer).</p>`}
+    <div class="btns">${c?.url ? `<span class="lnk" data-action="open-link" data-arg="${esc(c.url)}">See it on ${({ musicbrainz: 'MusicBrainz', discogs: 'Discogs', deezer: 'Deezer' })[c.source] || 'MusicBrainz'}</span>` : ''}<span class="grow"></span><button class="btn btn-ghost" data-d="x">Close</button></div>`;
 }
 
 /* ───────────── Tags from the file name ───────────── */

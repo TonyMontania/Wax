@@ -1003,3 +1003,10 @@ body.kbd-nav :focus-visible { outline: 2px solid var(--green) !important; outlin
 .cast-dev > span { flex: 1; } .cast-dev.on b { color: var(--green); }
 .cast-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
 .cast-wait { padding: 10px 8px; }
+
+/* Album info from several sources */
+.mb-rel { display: flex; gap: 10px; align-items: center; }
+.mb-th { width: 40px; height: 40px; border-radius: 2px; object-fit: cover; background: #333; flex: none; }
+.src { display: inline-block; font-size: 10px; letter-spacing: .5px; text-transform: uppercase; padding: 1px 5px; border-radius: 3px; background: #333; color: #ddd; margin-right: 4px; }
+.src-musicbrainz { background: #5b3a6b; } .src-deezer { background: #2d4f7a; } .src-itunes { background: #7a2d48; } .src-discogs { background: #4a4a4a; }
+.info-failed { color: #e8a33c; font-size: 12px; }

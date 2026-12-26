@@ -56,6 +56,7 @@ Some tests need the network or the real system, and are skipped unless asked for
 | `src/analysis.rs` | Waveform, tempo, key and where the music ends (smart crossfade) |
 | `src/remote.rs`, `src/remote.html` | Phone remote: the page and its server |
 | `src/cast.rs` | Playing on Chromecast and DLNA / UPnP devices: finding them, serving the song, controlling them |
+| `src/albuminfo.rs` | Album info from MusicBrainz, Deezer, Apple Music and Discogs |
 | `src/itunes.rs` | Reading an iTunes / MusicBee library XML |
 | `src/online.rs` | MusicBrainz, Last.fm, ListenBrainz |
 | `src/discover.rs` | New releases, credits, lyrics search, AutoEQ, Spotify CSV |
