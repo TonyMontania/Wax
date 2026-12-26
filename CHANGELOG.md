@@ -9,6 +9,8 @@ What changed in each version of Wax, as you'd notice it in the app.
 - **Sync lyrics**, like LRCGET: play the song and press Enter as each line starts; nudge times, edit, add or remove lines, then save the `.lrc` (the song's own `.lrc` is rewritten where it is) and embed it if you want. From the lyrics panel or right-click a song → Sync lyrics
 - **No more "Various Artists"**: an album with guests shows the artist of its folder
 - **Smart playlists**: a playlist that fills itself from a rule (genre, years, stars, plays, date added, length, format…), with an order and a size; they follow your library as it changes. Make one from the sidebar (right-click → New smart playlist), from a preset (Most played, Recently added, Top rated, Never played…) or from a search
+- **Song radio**: right-click a song → Go to song radio. With a Last.fm key it plays the songs Last.fm finds similar and songs by similar artists that are in your library; without one it goes by artist, genre and era. When it runs out it keeps going
+- Right-click the song in the player bar for its menu
 - **Search with filters**: `year:1990-1999`, `genre:metal`, `rating:>=4`, `plays:>10`, `added:<30d`, `length:>6:00`, `format:flac`, `is:favorite`, `-artist:…` to leave out. They work in every filter box too
 - **Wax picks up where you left it**: the song, the position in it, the list it was playing from and your queue come back when you open Wax again
 - Settings are saved right away when you close Wax (a change made just before closing could be lost)

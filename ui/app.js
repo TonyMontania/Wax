@@ -731,7 +731,7 @@ function takeNext(auto) {
   if (Party.sharedQ.length) return { i: Party.sharedQ.shift(), stop: false };   // a song a guest sent ({ shared: id })
   if (!P.order.length) return { i: -1, stop: true };
   let np = P.pos + 1;
-  if (np >= P.order.length && auto && S.prefs.repeat === 'off' && S.prefs.autoDJ) extendAutoDJ();
+  if (np >= P.order.length && auto && S.prefs.repeat === 'off' && (S.prefs.autoDJ || P.autoDJ)) extendAutoDJ();
   if (np >= P.order.length) {
     if (S.prefs.shuffle) buildOrder(-1);
     np = 0;
@@ -1217,6 +1217,7 @@ function trackMenu(x, y, idxs) {
     { label: 'Add to queue', act: () => { P.upNext.push(...idxs); toast(many ? `${idxs.length} songs added to the queue` : 'Added to the queue'); refreshQueueView(); syncNext(); } },
     ...(Party.guest ? [partyShareItem(idxs)] : []),
     { label: allFav ? 'Remove from Your Favorites' : 'Add to Your Favorites', act: () => toggleFav(idxs) },
+    { label: 'Go to song radio', act: () => songRadio(idxs[0]), disabled: many },
     '-',
     t._names.length > 1 && !many
       ? { label: 'Go to artist', sub: t._names.map(n => ({ label: n, act: () => go({ view: 'artist', arg: n }) })) }
