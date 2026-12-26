@@ -402,6 +402,7 @@ fn main() {
             desktop::set_autostart,
             desktop::create_shortcut,
             desktop::set_fullscreen,
+            desktop::set_zoom,
             remote::remote_start,
             remote::remote_stop,
             remote::remote_update,

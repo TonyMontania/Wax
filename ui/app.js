@@ -1748,6 +1748,23 @@ Object.assign(VIEWS, {
 
 /* ───────────── Stats ───────────── */
 const Stats = { data: null, dirty: true };
+// On this day: what you played on this date in earlier years (from the whole history)
+function onThisDayHtml() {
+  const now = new Date(), y0 = now.getFullYear(), byYear = new Map();
+  for (const l of Stats.data || []) {
+    const d = new Date(l.t * 1000), i = S.byPath.get(l.p);
+    if (i === undefined || d.getFullYear() >= y0 || d.getMonth() !== now.getMonth() || d.getDate() !== now.getDate()) continue;
+    const m = byYear.get(d.getFullYear()) || new Map();
+    m.set(i, (m.get(i) || 0) + 1); byYear.set(d.getFullYear(), m);
+  }
+  if (!byYear.size) return '';
+  return secHead('On this day') + [...byYear].sort((a, b) => b[0] - a[0]).map(([y, m]) => {
+    const ids = [...m].sort((a, b) => b[1] - a[1]).map(x => x[0]).slice(0, 10);
+    lists.set(`otd-${y}`, ids);
+    const ago = y0 - y;
+    return `<div class="otd"><div class="otd-h"><b>${y}</b><span>${ago === 1 ? 'A year ago' : `${ago} years ago`} · ${plural(m.size, 'song', 'songs')}</span><button class="btn btn-ghost btn-sm" data-play="otd-${y}">Play</button></div>${trackTable(`otd-${y}`, ids, 'short')}</div>`;
+  }).join('');
+}
 const PERIODS = [['4w', 'Last 4 weeks', 28], ['6m', 'Last 6 months', 182], ['1y', 'Last year', 365], ['all', 'All time', 0]];
 VIEWS.stats = (period = '4w') => {
   setTimeout(() => renderStats(period));
@@ -1789,6 +1806,7 @@ async function renderStats(period) {
       <div class="stat"><div class="n">${byArtist.size}</div><div class="l">artists</div></div>
       <div class="stat"><div class="n">${byTrack.size}</div><div class="l">different songs</div></div>
     </div>
+    ${onThisDayHtml()}
     ${secHead('Your top artists')}<div class="grid">${topArtists.map(({ ar, c }, n) => artistCard(ar, null, `${n + 1}. ${plural(c, 'play', 'plays')}`)).join('')}</div>
     ${secHead('Your top songs')}<div class="tl-plays">${trackTable('stats-tracks', topTracks.map(x => x[0]), 'short')}</div>
     ${secHead('Your top albums')}<div class="grid">${topAlbums.map(({ a }) => albumCard(a)).join('')}</div>
@@ -1858,6 +1876,7 @@ const extrasLoaded = new Promise(r => { extrasReady = r; });
   if (S.prefs.lfGenres) fetchArtistTags();
   discordSync();
   if (S.prefs.remote) remoteStart(false);
+  if (S.prefs.zoom && S.prefs.zoom !== 1) setZoom(S.prefs.zoom, false);
   // Library saved by an older version (without genres/ReplayGain): rescan
   // …or without the stars of the tags (read once)
   const first = S.tracks.find(t => !t.cue);

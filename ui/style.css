@@ -931,3 +931,23 @@ code { background: #282828; padding: 1px 6px; border-radius: 3px; font-size: 12p
 .rm-qr svg { width: 100%; height: 100%; display: block; }
 .rm-box p { margin: 0 0 10px; }
 .rm-url code { user-select: text; font-size: 13px; }
+
+/* Command palette (Ctrl+K) */
+.dlg.pal-dlg { width: 620px; max-width: 92vw; padding: 0; align-self: flex-start; margin-top: 12vh; overflow: hidden; }
+.pal input { width: 100%; height: 54px; border: 0; outline: 0; background: #282828; color: #fff; font-size: 17px; padding: 0 20px; border-bottom: 1px solid #3a3a3a; }
+.pal-list { max-height: 52vh; overflow-y: auto; padding: 6px; }
+.pal-it { display: flex; align-items: center; gap: 12px; padding: 9px 14px; border-radius: 4px; cursor: pointer; }
+.pal-it .l { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #fff; }
+.pal-it .s { color: var(--mut); }
+.pal-it .k { color: var(--mut); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; flex: none; }
+.pal-it.on, .pal-it:hover { background: #333; }
+.pal-it.on .k { color: var(--green); }
+.pal-none { color: var(--mut); padding: 18px; text-align: center; }
+.pal-foot { display: flex; gap: 18px; justify-content: flex-end; padding: 8px 16px; border-top: 1px solid #2e2e2e; color: #777; font-size: 11px; }
+/* Keyboard focus, only when moving with Tab */
+body.kbd-nav :focus-visible { outline: 2px solid var(--green) !important; outline-offset: 2px; border-radius: 3px; }
+
+/* Your Stats → On this day */
+.otd { margin-bottom: 14px; }
+.otd-h { display: flex; align-items: baseline; gap: 12px; margin: 6px 0 4px; }
+.otd-h b { font-size: 18px; } .otd-h span { color: var(--mut); font-size: 13px; flex: 1; }

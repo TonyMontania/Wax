@@ -22,6 +22,13 @@ pub fn show_main(app: &AppHandle) {
     }
 }
 
+/// Interface zoom (Ctrl + / Ctrl −): like a browser's, so the layout stays sharp
+#[tauri::command]
+pub fn set_zoom(app: AppHandle, scale: f64) -> Result<(), String> {
+    let w = app.get_webview_window("main").ok_or("no window")?;
+    w.set_zoom(scale.clamp(0.5, 3.0)).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub fn hide_main(app: AppHandle) {
     if let Some(w) = app.get_webview_window("main") {

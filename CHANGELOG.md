@@ -9,6 +9,10 @@ What changed in each version of Wax, as you'd notice it in the app.
 - **Sync lyrics**, like LRCGET: play the song and press Enter as each line starts; nudge times, edit, add or remove lines, then save the `.lrc` (the song's own `.lrc` is rewritten where it is) and embed it if you want. From the lyrics panel or right-click a song → Sync lyrics
 - **No more "Various Artists"**: an album with guests shows the artist of its folder
 - **Smart playlists**: a playlist that fills itself from a rule (genre, years, stars, plays, date added, length, format…), with an order and a size; they follow your library as it changes. Make one from the sidebar (right-click → New smart playlist), from a preset (Most played, Recently added, Top rated, Never played…) or from a search
+- **Command palette** (Ctrl+K): type to reach any page, action, song, album, artist or playlist
+- **Zoom** the interface with Ctrl + / Ctrl − / Ctrl 0 or Ctrl + mouse wheel; Wax remembers it
+- **On this day** in Your Stats: what you played on this date in earlier years
+- Buttons with only an icon have names for screen readers, and moving with Tab shows where the focus is
 - **Phone remote**: Settings → Phone remote, scan the QR code and control Wax from your phone's browser on the same Wi-Fi: cover, play/pause, skip, seek, volume, favorite, stars, shuffle, repeat, the queue (tap a song to jump to it) and search your library to play or queue songs. Nothing to install on the phone; the code is the key
 - **Song radio**: right-click a song → Go to song radio. With a Last.fm key it plays the songs Last.fm finds similar and songs by similar artists that are in your library; without one it goes by artist, genre and era. When it runs out it keeps going
 - Right-click the song in the player bar for its menu
