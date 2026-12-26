@@ -7,7 +7,8 @@
      setVolume(v), setEq(eq), setSpeed(x)
      'advanced' event         the engine moved on to the preloaded track (detail = track)
    If the engine isn't available or can't decode a file (e.g. OPUS),
-   that track is played with the WebView's <audio>. */
+   that track is played with the WebView's <audio>.
+   While a TV or speaker is connected (castTo), songs play there instead (src/cast.rs). */
 
 class WaxAudio extends EventTarget {
   constructor() {
@@ -27,6 +28,8 @@ class WaxAudio extends EventTarget {
     this.vol = 0.8;
     this.gain = 1;
     this.speed = 1;
+    this.castDev = null;
+    this._castOff = 0;
     for (const ev of ['play', 'pause', 'ended', 'error', 'timeupdate', 'loadedmetadata', 'playing', 'seeked']) {
       this.html.addEventListener(ev, () => { if (this.mode === 'html') this.emit(ev); });
     }
@@ -36,6 +39,7 @@ class WaxAudio extends EventTarget {
     const T = window.__TAURI__;
     try { this.rust = await T.core.invoke('audio_available'); } catch { this.rust = false; }
     if (this.rust) await T.event.listen('audio', e => this.onEngine(e.payload));
+    T.event.listen('cast', e => this.onCast(e.payload)).catch(() => {});
     return this.rust;
   }
 
@@ -46,7 +50,7 @@ class WaxAudio extends EventTarget {
   get currentTime() {
     if (this.mode === 'html') return this.html.currentTime;
     // The engine reports the position 4 times per second: interpolate in between
-    const p = this._paused ? this._pos : this._pos + (performance.now() - this._posAt) / 1000 * this.speed;
+    const p = this._paused ? this._pos : this._pos + (performance.now() - this._posAt) / 1000 * (this.mode === 'cast' ? 1 : this.speed);
     return this._dur ? Math.min(p, this._dur) : p;
   }
   set currentTime(s) { this.seek(s); }
@@ -69,7 +73,9 @@ class WaxAudio extends EventTarget {
     this._pos = startAt;
     this._posAt = performance.now();
     this.gain = Math.pow(10, gainDb / 20);
-    if (this.rust && !track._noEngine) {
+    if (this.castDev) {
+      this.loadCast(track, autoplay, startAt);
+    } else if (this.rust && !track._noEngine) {
       if (this.mode === 'html') { this.html.pause(); this.html.removeAttribute('src'); this.html.load(); }
       this.mode = 'rust';
       const s = this.spec(track, gainDb);
@@ -81,6 +87,44 @@ class WaxAudio extends EventTarget {
       this.emit('timeupdate');
     } else {
       this.loadHtml(track, autoplay, startAt);
+    }
+  }
+
+  /** Plays on the connected TV or speaker */
+  async loadCast(track, autoplay, startAt) {
+    if (this.mode === 'rust') this.invoke('audio_stop');
+    if (this.mode === 'html') this.html.pause();
+    this.mode = 'cast';
+    this.id = ++this.seq;
+    this._paused = !autoplay;
+    const c = track.cue, id = this.id;
+    this._castOff = c ? c.startMs / 1000 : 0;
+    this.emit('loadedmetadata');
+    this.emit(autoplay ? 'play' : 'pause');
+    this.emit('timeupdate');
+    const cover = window.castCoverOf ? await window.castCoverOf(track).catch(() => null) : null;
+    if (id !== this.id) return;
+    window.__TAURI__.core.invoke('cast_load', { load: { id, path: c ? c.file : track.path, title: track.title || '', artist: track.artist || '', album: track.album || '', cover,
+      durationMs: Math.round((track.duration || 0) * 1000), startMs: Math.round((startAt + this._castOff) * 1000), paused: !autoplay } })
+      .catch(e => { if (id === this.id) { this._paused = true; this.emit('pause'); this.emit('casterror', String(e)); this.emit('error'); } });
+  }
+  onCast(ev) {
+    if (this.mode !== 'cast') return;
+    if (ev.kind === 'closed') { this.emit('castclosed', ev.message || ''); return; }
+    if (ev.id !== this.id) return;
+    if (ev.kind === 'time') {
+      const end = this.track?.cue?.endMs;
+      this._pos = Math.max(0, ev.pos / 1000 - this._castOff);
+      this._posAt = performance.now();
+      if (!this.track?.cue && ev.dur) this._dur = ev.dur / 1000;
+      if (ev.playing === this._paused) { this._paused = !ev.playing; this.emit(ev.playing ? 'play' : 'pause'); if (ev.playing) this.emit('playing'); }
+      this.emit('timeupdate');
+      // A track of a CUE sheet ends inside the file
+      if (end && ev.pos >= end) { this.id = ++this.seq; this.invoke('cast_cmd', { cmd: 'pause' }); this._paused = true; this.emit('pause'); this.emit('ended'); }
+    } else if (ev.kind === 'ended') {
+      this._paused = true; this.emit('pause'); this.emit('ended');
+    } else if (ev.kind === 'error') {
+      this._paused = true; this.emit('pause'); this.emit('casterror', ev.message || ''); this.emit('error');
     }
   }
 
@@ -100,7 +144,8 @@ class WaxAudio extends EventTarget {
     if (!this.track) return Promise.resolve();
     this._posAt = performance.now();
     this._paused = false;
-    this.invoke('audio_pause', { paused: false });
+    if (this.mode === 'cast') this.invoke('cast_cmd', { cmd: 'play' });
+    else this.invoke('audio_pause', { paused: false });
     this.emit('play');
     return Promise.resolve();
   }
@@ -108,7 +153,8 @@ class WaxAudio extends EventTarget {
     if (this.mode === 'html') return this.html.pause();
     this._pos = this.currentTime;
     this._paused = true;
-    this.invoke('audio_pause', { paused: true });
+    if (this.mode === 'cast') this.invoke('cast_cmd', { cmd: 'pause' });
+    else this.invoke('audio_pause', { paused: true });
     this.emit('pause');
   }
   seek(s) {
@@ -116,14 +162,16 @@ class WaxAudio extends EventTarget {
     if (this.mode === 'html') { this.html.currentTime = s; return; }
     this._pos = s;
     this._posAt = performance.now();
-    this.invoke('audio_seek', { ms: Math.round(s * 1000) });
+    if (this.mode === 'cast') this.invoke('cast_cmd', { cmd: 'seek', ms: Math.round((s + this._castOff) * 1000) });
+    else this.invoke('audio_seek', { ms: Math.round(s * 1000) });
     this.emit('timeupdate');
     this.emit('seeked');
   }
   setVolume(v) {
     this.vol = v;
     this.applyHtmlVolume();
-    if (this.rust) this.invoke('audio_volume', { volume: v });
+    if (this.mode === 'cast') this.invoke('cast_volume', { volume: v });
+    else if (this.rust) this.invoke('audio_volume', { volume: v });
   }
   applyHtmlVolume() { this.html.volume = Math.min(1, Math.max(0, this.vol * this.gain)); }
   setEq(settings) { if (this.rust) this.invoke('audio_eq', { settings }); }

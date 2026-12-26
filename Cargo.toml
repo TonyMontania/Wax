@@ -45,6 +45,8 @@ igd-next = "0.16"
 getrandom = "0.2"
 # Phone remote: the QR code to open it
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+# Playing on Chromecast (its TLS connection; already used by ureq)
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-single-instance = "2"
 

@@ -993,3 +993,13 @@ body.kbd-nav :focus-visible { outline: 2px solid var(--green) !important; outlin
 .sy-row input { accent-color: var(--green); }
 .sy-row span { flex: 1; display: flex; align-items: center; gap: 6px; } .sy-row b { color: var(--mut); font-weight: 400; font-size: 12px; }
 .sy-sum { color: var(--green); font-size: 13px; margin: 10px 0 0; }
+
+/* Play on a TV or speaker */
+#b-cast.on { color: var(--green); }
+#cast-lbl { display: flex; align-items: center; gap: 4px; font-size: 11px; color: var(--green); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cast-list { display: flex; flex-direction: column; margin: 10px 0 4px; min-width: 340px; }
+.cast-dev { display: flex; align-items: center; gap: 12px; padding: 10px 8px; border-radius: 4px; text-align: left; color: var(--text); background: none; }
+.cast-dev:hover { background: rgba(255,255,255,.07); }
+.cast-dev > span { flex: 1; } .cast-dev.on b { color: var(--green); }
+.cast-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
+.cast-wait { padding: 10px 8px; }

@@ -17,6 +17,7 @@
 
 mod analysis;
 mod audio;
+mod cast;
 mod covers;
 mod cue;
 mod desktop;
@@ -336,6 +337,12 @@ fn main() {
             analysis::start_analysis_scan,
             analysis::stop_analysis_scan,
             itunes::import_itunes,
+            cast::cast_discover,
+            cast::cast_connect,
+            cast::cast_load,
+            cast::cast_cmd,
+            cast::cast_volume,
+            cast::cast_disconnect,
             library::sync_finish,
             tags::read_tags,
             tags::audio_props,

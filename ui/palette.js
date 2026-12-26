@@ -54,6 +54,7 @@ function paletteCommands() {
     { label: 'Add music folder…', kind: 'Library', run: addFolder },
     { label: 'Refresh library', kind: 'Library', keys: 'rescan scan', run: () => rescan() },
     { label: 'Import M3U playlist…', kind: 'Library', run: importM3U },
+    { label: 'Play on a TV or speaker…', kind: 'Playback', keys: 'cast chromecast dlna upnp sonos tv', run: castDialog },
     { label: 'Sync a device…', kind: 'Library', keys: 'phone usb sd copy', run: syncDevice },
     { label: 'Import from iTunes or MusicBee…', kind: 'Library', keys: 'xml plays ratings', run: importLibrary },
     { label: 'Phone remote', kind: 'Window', keys: 'qr control mobile', run: () => (Remote.on ? remoteDialog() : (S.prefs.remote = true, savePrefs(), remoteStart(true))) },

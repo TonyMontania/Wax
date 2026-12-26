@@ -88,6 +88,8 @@
     audio_props: ({ path }) => /\.flac$/i.test(path) ? { format: 'Flac', bitrate: 2100, sampleRate: 96000, bitDepth: 24, channels: 2, duration: 240, size: 6e7 } : { format: 'Mpeg', bitrate: 320, sampleRate: 44100, bitDepth: 0, channels: 2, duration: 240, size: 9e6 },
     audio_rate: () => 48000,
     load_analysis: () => ({}),
+    cast_discover: () => new Promise(r => setTimeout(() => r([{ id: 'cc1', name: 'Living room TV', kind: 'chromecast', addr: '10.0.0.7:8009', model: 'Chromecast' }, { id: 'dl1', name: 'Kitchen', kind: 'dlna', addr: 'http://10.0.0.5:1400/c', model: 'Play:1' }]), 600)),
+    cast_connect: () => null, cast_load: () => null, cast_cmd: () => null, cast_volume: () => null, cast_disconnect: () => null,
     sync_finish: ({ keep }) => ({ removed: 2, errors: [], kept: keep.length }),
     import_itunes: () => ({ source: 'iTunes', tracks: tracks.slice(0, 30).map((t, k) => ({ path: k % 2 ? t.path : 'D:/old/' + k + '.mp3', artist: t.artist, title: t.title, plays: k * 3, stars: k % 6, loved: k % 4 === 0 })), playlists: [{ name: 'Old favorites', items: [0, 2, 4, 6] }] }),
     audio_scope: () => null,
