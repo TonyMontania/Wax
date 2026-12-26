@@ -421,6 +421,8 @@ function sortIdx(idxs, key, dir) {
     added: (a, b) => (T[a].added - T[b].added) || cmp(T[a].album, T[b].album) || (T[a].trackNo - T[b].trackNo),
     duration: (a, b) => T[a].duration - T[b].duration,
     rating: (a, b) => (ratingOf(T[a].path) - ratingOf(T[b].path)) || cmp(T[a].title, T[b].title),
+    bpm: (a, b) => ((S.analysis[T[a].path]?.bpm || 0) - (S.analysis[T[b].path]?.bpm || 0)) || cmp(T[a].title, T[b].title),
+    key: (a, b) => (camelotRank(T[a]) - camelotRank(T[b])) || cmp(T[a].title, T[b].title),
   }[key];
   return by ? idxs.slice().sort((a, b) => by(a, b) * dir) : idxs;
 }
@@ -457,7 +459,7 @@ function rowHtml(id, kind, ti, pos) {
     cells += `<div class="c c-title">${esc(t.title)}${S.fav.has(t.path) ? `<span class="fav-ic">${ic('heartFill', 11)}</span>` : ''}</div>`
       + `<div class="c m">${artistLinks(t._artists)}</div>`
       + `<div class="c m"><span class="lnk" ${goAttr('album', albumKeyOf(t))}>${esc(t.album)}</span></div>`;
-    if (kind === 'songs') cells += starsHtml(t.path) + `<div class="c m">${fmtDate(t.added)}</div>`;
+    if (kind === 'songs') cells += starsHtml(t.path) + (S.prefs.bpmCols ? bpmCells(t) : '') + `<div class="c m">${fmtDate(t.added)}</div>`;
   }
   cells += `<div class="c m r">${fmt(t.duration)}</div>`;
   const cls = (ti === P.current ? ' playing' : '') + (sel.list === id && sel.set.has(pos) ? ' sel' : '');
@@ -1008,7 +1010,7 @@ function updateNowPlaying() {
   if (!t) { npTitle.textContent = npArtist.innerHTML = ''; paintSignal(); return; }
   const key = albumKeyOf(t);
   npTitle.textContent = t.title; npTitle.dataset.go = 'album'; npTitle.dataset.arg = key;
-  paintSignal();
+  paintSignal(); analyzeCurrent();
   npArtist.innerHTML = artistLinks(t._artists);
   npCover.dataset.cover = sbCover.dataset.cover = key;
   paintCover(npCover); paintCover(sbCover);
@@ -1857,6 +1859,8 @@ const extrasLoaded = new Promise(r => { extrasReady = r; });
   invoke('app_info').then(i => { S.appInfo = i; }).catch(() => {});
   invoke('autostart_enabled').then(on => { S.autostart = on; }).catch(() => {});
   S.loud = await invoke('load_loudness').catch(() => ({}));
+  S.analysis = await invoke('load_analysis').catch(() => ({}));
+  songCols();
   applyEq();
   applyAudioPrefs();
   registerShortcuts();

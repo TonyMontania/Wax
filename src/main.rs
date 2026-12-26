@@ -15,6 +15,7 @@
 // Everything is saved to the `data` folder next to the executable (portable).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod analysis;
 mod audio;
 mod covers;
 mod cue;
@@ -283,6 +284,7 @@ fn main() {
         .manage(library::FolderWatch::default())
         .manage(desktop::Shortcuts::default())
         .manage(player::LoudnessScan::default())
+        .manage(analysis::AnalysisScan::default())
         .manage(discord::Discord::default())
         .setup(|app| {
             let handle = app.handle().clone();
@@ -328,6 +330,10 @@ fn main() {
             library::scan_folders,
             library::write_tags,
             library::write_ratings,
+            analysis::load_analysis,
+            analysis::track_analysis,
+            analysis::start_analysis_scan,
+            analysis::stop_analysis_scan,
             tags::read_tags,
             tags::audio_props,
             library::organize_files,
@@ -364,6 +370,7 @@ fn main() {
             player::audio_seek,
             player::audio_volume,
             player::audio_speed,
+            player::audio_music_end,
             player::audio_rate,
             player::audio_eq,
             player::audio_stop,

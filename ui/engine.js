@@ -59,7 +59,7 @@ class WaxAudio extends EventTarget {
     // CUE sheet tracks: the real file plus where the track starts and ends inside it
     const c = track.cue;
     return { id: ++this.seq, path: c ? c.file : track.path, gainDb, durationMs: Math.round((track.duration || 0) * 1000), crossfadeMs,
-      startMs: c ? c.startMs : 0, endMs: c ? c.endMs : 0 };
+      startMs: c ? c.startMs : 0, endMs: c ? c.endMs : 0, musicEndMs: window.musicEndOf ? window.musicEndOf(track) : 0 };
   }
 
   load(track, { autoplay = true, startAt = 0, gainDb = 0 } = {}) {

@@ -18,7 +18,7 @@ const QF = {
   plays: { num: t => S.prefs.plays?.[t.path] || 0 }, length: { num: t => t.duration, time: true },
   track: { num: t => t.trackNo }, disc: { num: t => t.discNo },
   added: { num: t => t.added ? (Date.now() / 1000 - t.added) / 86400 : Infinity, days: true },
-  bpm: { num: t => analysisOf(t)?.bpm || 0 }, key: { text: t => analysisOf(t)?.key || '' },
+  bpm: { num: t => analysisOf(t)?.bpm || 0 }, key: { exact: t => [analysisOf(t)?.key, analysisOf(t)?.camelot] },
   // is:favorite, is:lossless…
   is: { flag: { favorite: t => S.fav.has(t.path), fav: t => S.fav.has(t.path), lossless: t => LOSSLESS.test(audioPath(t)),
     unrated: t => !(S.prefs.ratings?.[t.path] > 0), unplayed: t => !(S.prefs.plays?.[t.path] > 0), rated: t => S.prefs.ratings?.[t.path] > 0,
@@ -37,6 +37,11 @@ function qNumber(s, f) {
 function qCondition(field, value) {
   const f = QF[QF_ALIAS[field] || field]; if (!f) return null;
   if (f.flag) { const fn = f.flag[norm(value)]; return fn || (() => false); }
+  // key:Am or key:8A (exactly that key)
+  if (f.exact) {
+    const vs = value.split(',').map(v => v.trim().toLowerCase()).filter(Boolean);
+    return t => f.exact(t).some(k => k && vs.includes(k.toLowerCase()));
+  }
   if (f.text) {
     const vs = value.split(',').map(v => norm(v).trim()).filter(Boolean);
     return t => { const h = norm(f.text(t) || ''); return vs.some(v => h.includes(v)); };

@@ -5562,6 +5562,7 @@ dependencies = [
  "rayon",
  "rodio",
  "rubato",
+ "rustfft",
  "serde",
  "serde_json",
  "sha2",

@@ -55,6 +55,11 @@ pub fn audio_rate(p: State<Player>) -> Result<u32, String> {
     Ok(engine(&p)?.shared.rate.load(std::sync::atomic::Ordering::Relaxed) as u32)
 }
 #[tauri::command]
+pub fn audio_music_end(p: State<Player>, id: u64, ms: u64) -> Result<(), String> {
+    engine(&p)?.music_end(id, ms);
+    Ok(())
+}
+#[tauri::command]
 pub fn audio_speed(p: State<Player>, speed: f32) -> Result<(), String> {
     engine(&p)?.speed(speed);
     Ok(())

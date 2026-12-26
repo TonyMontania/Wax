@@ -53,6 +53,8 @@ Some tests need the network or the real system, and are skipped unless asked for
 | `src/lyrics.rs` | Lyrics (.lrc, tags, LRCLIB) |
 | `src/tags.rs` | The tag editor's fields, saving tags without losing what Wax doesn't use, ratings |
 | `src/opus.rs` | OPUS for the audio engine |
+| `src/analysis.rs` | Waveform, tempo, key and where the music ends (smart crossfade) |
+| `src/remote.rs`, `src/remote.html` | Phone remote: the page and its server |
 | `src/online.rs` | MusicBrainz, Last.fm, ListenBrainz |
 | `src/discover.rs` | New releases, credits, lyrics search, AutoEQ, Spotify CSV |
 | `src/desktop.rs` | Tray, taskbar buttons, mini player, notifications, global shortcuts, full screen, autostart |

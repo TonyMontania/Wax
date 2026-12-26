@@ -969,3 +969,9 @@ body.kbd-nav :focus-visible { outline: 2px solid var(--green) !important; outlin
 .sg-step b { display: block; color: #fff; font-size: 14px; }
 .sg-step span { color: var(--mut); font-size: 13px; word-break: break-word; }
 .sg-sum { color: var(--mut); font-size: 12px; }
+
+/* Waveform seek bar */
+.slider.wave { height: 30px; }
+.slider.wave .rail { height: 26px; border-radius: 0; -webkit-mask-size: 100% 100%; mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; }
+.slider.wave .fill { border-radius: 0; }
+.slider.wave .knob { display: none; }

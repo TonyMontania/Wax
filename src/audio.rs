@@ -53,6 +53,9 @@ pub struct TrackSpec {
     pub start_ms: u64,
     #[serde(default)]
     pub end_ms: u64,
+    /// Where the music ends (from the analysis): a crossfade starts before the silence after it
+    #[serde(default)]
+    pub music_end_ms: u64,
 }
 
 #[derive(Clone, Deserialize, Debug, Default)]
@@ -112,6 +115,8 @@ struct Voice {
     /// Position in the song (frames at the output rate), whatever the playback speed
     frames: u64,
     total: u64,
+    /// Where a crossfade has to be done by (the end, or where the music ends before a silence)
+    music_end: u64,
     fade_in: u64,
     /// Playing at another speed: the time stretcher, and the position where it started
     stretch: Option<(Stretch, u64)>,
@@ -791,6 +796,7 @@ enum Mix {
     Pause(bool),
     Volume(f32),
     Speed(f32),
+    MusicEnd(u64, u64),
     Eq(Option<Eq>),
     Crossfeed(Option<Crossfeed>),
     Stop,
@@ -882,6 +888,13 @@ impl Mixer {
                 Mix::Next(v) => self.next = v,
                 Mix::Pause(p) => self.paused = p,
                 Mix::Volume(v) => self.vol_t = v.clamp(0.0, 1.5),
+                Mix::MusicEnd(id, ms) => {
+                    for v in [self.cur.as_mut(), self.next.as_mut()].into_iter().flatten() {
+                        if v.id == id {
+                            v.music_end = music_end(ms, v.total * 1000 / self.rate.max(1) as u64, self.rate);
+                        }
+                    }
+                }
                 Mix::Speed(x) => self.speed = if (x - 1.0).abs() < 0.005 { 1.0 } else { x.clamp(0.5, 2.0) },
                 Mix::Eq(e) => self.eq = e,
                 Mix::Crossfeed(x) => self.xfeed = x,
@@ -899,11 +912,12 @@ impl Mixer {
             return;
         }
         let (Some(c), Some(n)) = (&self.cur, &self.next) else { return };
-        if n.fade_in == 0 || c.total == 0 || c.frames + n.fade_in < c.total {
+        if n.fade_in == 0 || c.music_end == 0 || c.frames + n.fade_in < c.music_end {
             return;
         }
         let c = self.cur.take().unwrap();
-        let len = c.total.saturating_sub(c.frames).max(1);
+        // The outgoing song fades out by where its music ends (what's after is silence)
+        let len = c.music_end.saturating_sub(c.frames).max(1);
         self.out = Some((c, 0, len));
         let n = self.next.take().unwrap();
         self.shared.id.store(n.id, Relaxed);
@@ -1019,10 +1033,17 @@ enum Ctl {
     Pause(bool),
     Volume(f32),
     Speed(f32),
+    MusicEnd(u64, u64),
     Eq(EqSettings),
     Crossfeed(u8),
     Stop,
     Advanced(u64),
+}
+
+/// The frame a crossfade has to finish by: where the music ends, if it ends before the file does
+fn music_end(music_end_ms: u64, total_ms: u64, rate: u32) -> u64 {
+    let ms = if music_end_ms > 0 && music_end_ms < total_ms { music_end_ms } else { total_ms };
+    ms * rate as u64 / 1000
 }
 
 fn open_voice(spec: &TrackSpec, rate: u32, start_ms: u64) -> Result<Voice, String> {
@@ -1052,6 +1073,7 @@ fn open_voice(spec: &TrackSpec, rate: u32, start_ms: u64) -> Result<Voice, Strin
         gain: db_to_lin(spec.gain_db.clamp(-24.0, 18.0)),
         frames: start * rate as u64 / 1000,
         total: total_ms * rate as u64 / 1000,
+        music_end: music_end(spec.music_end_ms, total_ms, rate),
         fade_in: spec.crossfade_ms * rate as u64 / 1000,
         stretch: None,
         pending: VecDeque::new(),
@@ -1416,6 +1438,7 @@ impl Engine {
                         Ctl::Pause(p) => send(Mix::Pause(p)),
                         Ctl::Volume(v) => send(Mix::Volume(v)),
                         Ctl::Speed(x) => send(Mix::Speed(x)),
+                        Ctl::MusicEnd(id, ms) => send(Mix::MusicEnd(id, ms)),
                         Ctl::Eq(s) => send(Mix::Eq(Eq::new(&s, rate()))),
                         Ctl::Crossfeed(l) => send(Mix::Crossfeed(Crossfeed::new(l, rate()))),
                         Ctl::Stop => {
@@ -1484,6 +1507,10 @@ impl Engine {
     pub fn volume(&self, v: f32) {
         self.send(Ctl::Volume(v));
     }
+    /// Where the music of a loaded song ends (found after it started)
+    pub fn music_end(&self, id: u64, ms: u64) {
+        self.send(Ctl::MusicEnd(id, ms));
+    }
     /// Playback speed (0.5–2), keeping the pitch
     pub fn speed(&self, x: f32) {
         self.send(Ctl::Speed(x));
@@ -1515,6 +1542,24 @@ pub struct Loudness {
     pub lufs: f64,
     /// Sample peak (linear, 1.0 = 0 dBFS)
     pub peak: f64,
+}
+
+/// Decodes a whole file and hands its samples (interleaved) to `f`, packet by packet,
+/// with the number of channels and the sample rate
+pub(crate) fn decode_blocks(path: &str, mut f: impl FnMut(&[f32], usize, u32)) -> Result<(), String> {
+    let mut dec = SymSource::open(path)?;
+    let ch = dec.channels().max(1) as usize;
+    let rate = dec.sample_rate().max(1);
+    loop {
+        let whole = dec.buf.len() - dec.buf.len() % ch;
+        if whole > 0 && dec.channels as usize == ch {
+            f(&dec.buf[..whole], ch, rate);
+        }
+        if !dec.refill() {
+            break;
+        }
+    }
+    Ok(())
 }
 
 pub fn analyze_loudness(path: &str) -> Result<Loudness, String> {
@@ -1549,7 +1594,7 @@ mod tests {
         crate::test_audio_dir()
     }
     fn spec(id: u64, f: &str, xf: u64) -> TrackSpec {
-        TrackSpec { id, path: format!("{}/{f}", dir()), gain_db: 0.0, duration_ms: 3000, crossfade_ms: xf, start_ms: 0, end_ms: 0 }
+        TrackSpec { id, path: format!("{}/{f}", dir()), gain_db: 0.0, duration_ms: 3000, crossfade_ms: xf, start_ms: 0, end_ms: 0, music_end_ms: 0 }
     }
     #[test]
     fn speed_keeps_position_and_length() {
@@ -1792,6 +1837,21 @@ mod tests {
         assert_eq!(evs, vec!["start1", "adv2", "end2"]);
         // 3 s + 3 s with 1.5 s overlapping ≈ 4.5 s of sound
         assert!((audible - 4.5).abs() < 0.4, "length with crossfade: {audible}");
+    }
+
+    /// Smart crossfade: the first song's music "ends" at 2 s, so the fade is over by then
+    #[test]
+    fn crossfade_by_music_end() {
+        let rate = 44100;
+        let (mut m, tx, erx) = mixer(rate);
+        let mut first = spec(1, "a.flac", 0);
+        first.music_end_ms = 2000;
+        tx.send(Mix::Play(open_voice(&first, rate, 0).unwrap(), false)).unwrap();
+        tx.send(Mix::Next(Some(open_voice(&spec(2, "c.m4a", 1000), rate, 0).unwrap()))).unwrap();
+        let (evs, audible, _) = run(&mut m, &erx, 6.0);
+        assert_eq!(evs, vec!["start1", "adv2", "end2"]);
+        // 2 s of the first (1 s overlapping) + 3 s of the second ≈ 4 s
+        assert!((audible - 4.0).abs() < 0.4, "length with a smart crossfade: {audible}");
     }
 
     #[test]

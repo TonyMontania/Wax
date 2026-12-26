@@ -25,6 +25,8 @@ symphonia = { version = "0.5.5", features = ["aac", "alac", "flac", "isomp4", "m
 ebur128 = "0.1"
 # High-quality sample-rate conversion (file rate → audio device rate)
 rubato = "0.16"
+# Tempo and key analysis (already used by rubato)
+rustfft = "6"
 # MP3 encoder (converting when copying to a USB stick / phone)
 mp3lame-encoder = "0.2"
 # Windows media controls (media keys + media panel)

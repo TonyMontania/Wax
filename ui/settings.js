@@ -113,6 +113,7 @@ VIEWS.settings = () => {
     <h3>Playback</h3>
     ${setRow('Crossfade between songs', `<span id="xf-v">${p.crossfade ? `${p.crossfade} s` : 'No crossfade (songs play back to back with no gaps)'}</span>`, `<input type="range" class="range" min="0" max="12" step="1" value="${p.crossfade || 0}" data-pref="crossfade">`)}
     ${setRow('Also crossfade consecutive tracks of the same album', 'When off, live and concept albums play with no gaps and no fades.', sw('xfadeSameAlbum', false))}
+    ${analysisSettingsRows()}
     ${setRow('Normalize volume', 'Make every song play at a similar volume (ReplayGain).', selectPref('normalize', [['off', 'Off'], ['track', 'Per track'], ['album', "Per album (keeps the album's dynamics)"]], 'off'))}
     ${setRow('Preamp', `<span id="pre-v">${fmtDb(p.preamp || 0)}</span>`, `<input type="range" class="range" min="-6" max="6" step="0.5" value="${p.preamp || 0}" data-pref="preamp">`)}
     ${setRow('Prevent clipping', "Never raises the volume beyond the song's peak.", sw('preventClip', true))}
@@ -195,6 +196,9 @@ function applyPref(key) {
     case 'lfInfo': rerender(); break;
     case 'discord': discordSync(); break;
     case 'qualityBadge': paintSignal(); break;
+    case 'waveform': analyzeCurrent(); break;
+    case 'bpmCols': songCols(); break;
+    case 'smartFade': syncNext(); break;
     case 'remote': if (S.prefs.remote) remoteStart(true).then(rerenderSettings); else { remoteStop(); rerenderSettings(); } break;
   }
 }
