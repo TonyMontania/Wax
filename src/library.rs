@@ -275,9 +275,12 @@ pub struct TagUpdate {
     pub disc_no: Option<u32>,
     pub year: Option<u32>,
     pub genres: Option<Vec<String>>,
+    /// The full editor's other fields, custom fields and cover
+    #[serde(default)]
+    pub edits: Option<crate::tags::FieldEdits>,
 }
 
-fn set_text(tag: &mut Tag, key: ItemKey, v: &str) {
+pub(crate) fn set_text(tag: &mut Tag, key: ItemKey, v: &str) {
     let v = v.trim();
     if v.is_empty() {
         tag.remove_key(&key);
@@ -288,7 +291,7 @@ fn set_text(tag: &mut Tag, key: ItemKey, v: &str) {
 
 /// Saves several values in one field. ID3v2.4 separates them with "\0";
 /// Vorbis/FLAC/MP4 use one item per value.
-fn set_multi(tag: &mut Tag, key: ItemKey, values: &[String]) {
+pub(crate) fn set_multi(tag: &mut Tag, key: ItemKey, values: &[String]) {
     tag.remove_key(&key);
     let values: Vec<&str> = values.iter().map(|s| s.trim()).filter(|s| !s.is_empty()).collect();
     if values.is_empty() {
@@ -368,6 +371,9 @@ fn apply_update(u: &TagUpdate) -> Result<Track, String> {
         }
         if let Some(g) = &u.genres {
             set_multi(tag, ItemKey::Genre, g);
+        }
+        if let Some(e) = &u.edits {
+            crate::tags::apply_fields(tag, e)?;
         }
         Ok(())
     })
@@ -484,7 +490,7 @@ pub struct CoverJob {
 
 /// Image ready to embed: JPEG/PNG up to 1200 px are kept as they are, the rest is
 /// re-encoded as a 1000 px JPEG (keeps files small).
-fn embeddable(bytes: Vec<u8>) -> Option<(Vec<u8>, MimeType)> {
+pub(crate) fn embeddable(bytes: Vec<u8>) -> Option<(Vec<u8>, MimeType)> {
     let fmt = image::guess_format(&bytes).ok()?;
     let img = image::load_from_memory(&bytes).ok()?;
     let small = img.width().max(img.height()) <= 1200;

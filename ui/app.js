@@ -96,7 +96,16 @@ const DISC_DIR = /^(?:disc|disk|cd)\s*[-_.]?\s*(\d{1,2})(?!\d)/i;
 const discDirOf = p => +(dirOf(p).split(/[\\/]/).pop().match(DISC_DIR)?.[1] || 0);
 // The album's folder: the one above a disc folder
 const albumDirOf = p => discDirOf(p) ? dirOf(dirOf(p)) : dirOf(p);
-function albumKeyOf(t) { return `${t.album}::${t.albumArtist || albumDirOf(t.path)}`.toLowerCase(); }
+const isMusicRoot = d => S.prefs.folders.some(r => r.replace(/[\\/]+$/, '').toLowerCase() === d.replace(/[\\/]+$/, '').toLowerCase());
+/* An album = its title + its folder, so songs whose album-artist tag differs (credits like
+   "Written by: …") stay one album. Loose files right in a music folder also use the artist. */
+function albumKeyOf(t) {
+  if (t._ak) return t._ak;
+  const d = albumDirOf(t.path);
+  return (t._ak = `${t.album}::${d}${isMusicRoot(d) ? '::' + (t.albumArtist || t.artist) : ''}`.toLowerCase());
+}
+// The key albums had before 1.2 (album + album artist): to carry over Recently Played
+const oldAlbumKeyOf = t => `${t.album}::${t.albumArtist || albumDirOf(t.path)}`.toLowerCase();
 // Disc number: from the tags, or else from a disc folder
 const discOf = t => t.discNo > 0 ? t.discNo : (discDirOf(t.path) || 1);
 function artistOf(t) { return t.albumArtist || t.artist; }
@@ -150,6 +159,9 @@ function folderArtistOf(t) {
     const r = root.toLowerCase().replace(/[\\/]+$/, '');
     if (!p.startsWith(r + '\\') && !p.startsWith(r + '/')) continue;
     const rel = t.path.slice(r.length + 1).split(/[\\/]/).filter(Boolean);
+    // An album folder right inside the music folder (a soundtrack, a compilation): the folder
+    // names it, unless all its songs agree on one artist (see buildIndex)
+    if (rel.length === 2) return { name: rel[0].trim(), dir: t.path.slice(0, r.length + 1 + rel[0].length), album: true };
     return rel.length >= 3 ? { name: rel[0].trim(), dir: t.path.slice(0, r.length + 1 + rel[0].length) } : null;
   }
   return null;
@@ -200,15 +212,26 @@ function buildIndex() {
   sortCache.arr = null;
 
   // 1) Owner artist of each track: its folder (or the tags for loose files)
-  for (const t of S.tracks) {
-    t._artists = trackArtists(t);
-    const fa = folderArtistOf(t);
-    const name = fa?.name || fallbackOwner(t);
+  const VARIOUS = /^(various artists|various|va)$/i;
+  const fas = S.tracks.map(t => { delete t._ak; t._artists = trackArtists(t); return folderArtistOf(t); });
+  // Album folders right inside a music folder: named after the one artist all their songs share, else the folder
+  const albumDirs = new Map();
+  S.tracks.forEach((t, i) => {
+    const fa = fas[i]; if (!fa?.album) return;
+    let g = albumDirs.get(fa.dir);
+    if (!g) albumDirs.set(fa.dir, g = { aa: new Set(), ar: new Set() });
+    g.aa.add((t.albumArtist || '').trim()); g.ar.add(t._artists[0] || t.artist || '');
+  });
+  const one = set => { const v = [...set][0]; return set.size === 1 && v && !VARIOUS.test(v) ? v : null; };
+  for (const g of albumDirs.values()) g.name = one(g.aa) || one(g.ar);
+  S.tracks.forEach((t, i) => {
+    const fa = fas[i];
+    const name = (fa?.album && albumDirs.get(fa.dir).name) || fa?.name || fallbackOwner(t);
     const k = norm(name);
     if (!S.artistByNorm.has(k)) S.artistByNorm.set(k, name);
     t._owner = S.artistByNorm.get(k);
     if (fa && !S.artistDir.has(t._owner)) S.artistDir.set(t._owner, fa.dir);
-  }
+  });
 
   // 2) Albums, artists and genres
   S.tracks.forEach((t, i) => {
@@ -217,8 +240,8 @@ function buildIndex() {
     t._disc = discOf(t);
     const key = albumKeyOf(t);
     let a = S.albumMap.get(key);
-    if (!a) S.albumMap.set(key, a = { key, title: t.album, artists: new Set(), albumArtist: t.albumArtist, year: 0, tracks: [], added: 0, duration: 0, owner: t._owner });
-    a.tracks.push(i); a.artists.add(t.artist);
+    if (!a) S.albumMap.set(key, a = { key, title: t.album, artists: new Set(), albumArtists: new Set(), albumArtist: t.albumArtist, year: 0, tracks: [], added: 0, duration: 0, owner: t._owner });
+    a.tracks.push(i); a.artists.add(t.artist); a.albumArtists.add((t.albumArtist || '').trim());
     a.year = Math.max(a.year, t.year || 0); a.added = Math.max(a.added, t.added || 0); a.duration += t.duration || 0;
 
     let ar = S.artistMap.get(t._owner);
@@ -243,12 +266,22 @@ function buildIndex() {
   }
   for (const a of S.albumMap.values()) {
     a.shared = (dirAlbums.get(dirOf(S.tracks[a.tracks[0]].path).toLowerCase())?.size || 0) > 1;
-    a.artist =a.albumArtist || (a.artists.size === 1 ? [...a.artists][0] : 'Various Artists');
+    // Songs by several artists (guests, "feat.") without an album artist: the folder's artist, never "Various Artists"
+    // An album-artist tag that differs from song to song (credits) or says "Various Artists" isn't used
+    const aa = a.albumArtists.size === 1 && a.albumArtist && !VARIOUS.test(a.albumArtist.trim()) ? a.albumArtist : '';
+    if (!aa) a.albumArtist = '';
+    a.artist = aa || (a.artists.size === 1 ? [...a.artists][0] : a.owner);
     a._s = norm(`${a.title} ${a.artist} ${a.owner}`);
     a.tracks.sort((x, y) => { const p = S.tracks[x], q = S.tracks[y]; return (p._disc - q._disc) || (p.trackNo - q.trackNo) || cmp(p.title, q.title); });
   }
   for (const ar of S.artistMap.values()) {
     ar.albums = [...ar.albums].map(k => S.albumMap.get(k)).sort((x, y) => (y.year - x.year) || cmp(x.title, y.title));
+  }
+  // Recently Played saved with the old album keys (album + album artist): carried over once
+  if (S.prefs.albumKeys !== 2 && S.tracks.length) {
+    const map = new Map(S.tracks.map(t => [oldAlbumKeyOf(t), albumKeyOf(t)]));
+    S.prefs.recent = [...new Set((S.prefs.recent || []).map(k => S.albumMap.has(k) ? k : map.get(k)).filter(Boolean))];
+    S.prefs.albumKeys = 2; savePrefs();
   }
   S.albums = [...S.albumMap.values()].sort((x, y) => cmp(x.title, y.title));
   S.artists = [...S.artistMap.values()].sort((x, y) => cmp(x.name, y.name));
@@ -1108,8 +1141,9 @@ async function loadLyrics(t, force = false) {
     <div class="ly-actions">
       <button class="btn btn-ghost" data-action="lyrics-save" data-arg="lrc" ${hasLrc ? 'disabled' : ''}>${hasLrc ? '✓ Has .lrc' : 'Save .lrc'}</button>
       <button class="btn btn-ghost" data-action="lyrics-save" data-arg="embed" ${inTags ? 'disabled' : ''}>${inTags ? '✓ Embedded' : 'Embed'}</button>
+      <button class="ib" data-action="lyrics-edit" title="Sync or edit the lyrics">${ic('clock', 16)}</button>
       <button class="ib" data-action="lyrics-retry" title="Search LRCLIB again">${ic('refresh', 16)}</button>
-    </div>` : '';
+    </div>` : t.cue ? '' : `<div class="ly-actions"><button class="btn btn-ghost" data-action="lyrics-edit">Write and sync lyrics…</button></div>`;
   const status = (h, p, retry) => `<div class="ly-status"><h2>${h}</h2><p>${p}</p>${retry ? `<button class="btn btn-ghost" data-action="lyrics-retry">Search again</button>` : ''}</div>`;
 
   if (r.synced) { L.lines = parseLrc(r.synced); L.synced = L.lines.length > 0; }
@@ -1296,7 +1330,9 @@ function trackMenu(x, y, idxs) {
   items.push('-',
     { label: many ? `Edit info (${idxs.length})…` : 'Edit info…', act: () => editTags(idxs) },
     { label: 'Organize files…', act: () => organize(idxs) },
+    { label: 'Rename files from tags…', act: () => renameFromTags(idxs) },
     { label: 'Download lyrics…', act: () => batchLyrics(idxs) },
+    { label: 'Sync lyrics…', act: () => lyricsEditor(idxs[0]), disabled: many || !!t.cue },
     { label: 'Show credits', act: () => showCredits(t), disabled: many },
     { label: 'Tags from file name…', act: () => tagsFromFilename(idxs) },
     { label: 'Fix capitalization…', act: () => fixCapitalization(idxs) },
@@ -1579,6 +1615,7 @@ function runAction(a, arg) {
   else if (a === 'shuffle-all') { const was = S.prefs.shuffle; S.prefs.shuffle = true; playList(S.tracks.map((_, i) => i), -1, { view: 'songs' }); S.prefs.shuffle = was; }
   else if (a === 'clear-queue') { P.upNext = []; rerender(); }
   else if (a === 'lyrics-save' && P.current >= 0 && L.raw) saveLyrics(S.tracks[P.current], L.raw, [arg]);
+  else if (a === 'lyrics-edit' && P.current >= 0) lyricsEditor(P.current);
   else if (a === 'lyrics-retry' && P.current >= 0) {
     refreshLyricsPanel(true);
   }
@@ -2139,7 +2176,6 @@ function watchFolders() {
 TAURI.event.listen('library-changed', () => rescan({ quiet: true }));
 
 /* ───────────── Tag editor (+ MusicBrainz) ───────────── */
-const common = (vals) => vals.every(v => v === vals[0]) ? vals[0] : null;
 function dialog(html, cls = '') {
   modalBg.innerHTML = `<div class="dlg ${cls}">${html}</div>`;
   modalBg.classList.add('open');
@@ -2147,59 +2183,7 @@ function dialog(html, cls = '') {
 }
 const closeDialog = () => { modalBg.classList.remove('open'); modalBg.onclick = null; modalBg.onkeydown = null; };
 
-function editTags(idxs) {
-  const ts = idxs.map(i => S.tracks[i]).filter(t => t && !t.cue);
-  if (!ts.length) { toast("Songs inside a CUE sheet can't be edited from Wax"); return; }
-  idxs = ts.map(t => S.byPath.get(t.path));
-  const one = ts.length === 1;
-  const val = f => common(ts.map(f));
-  const fields = [
-    ['title', 'Title', one ? ts[0].title : null, one],
-    ['artist', 'Artist (separate several with ;)', val(t => (t.artists?.length > 1 ? t.artists.join('; ') : t.artist)), true],
-    ['album', 'Album', val(t => t.album), true],
-    ['albumArtist', 'Album artist', val(t => t.albumArtist || ''), true],
-    ['trackNo', 'Track #', one ? (ts[0].trackNo || '') : null, one],
-    ['discNo', 'Disc', val(t => t.discNo || ''), true],
-    ['year', 'Year', val(t => t.year || ''), true],
-    ['genres', 'Genre (separate several with ;)', val(t => (t.genres || []).join('; ')), true],
-  ];
-  const sameAlbum = new Set(ts.map(albumKeyOf)).size === 1;
-  const d = dialog(`<h2>${one ? 'Edit info' : `Edit ${ts.length} songs`}</h2>
-    ${one ? `<p class="sub path">${esc(ts[0].path)}</p>` : ''}
-    <div class="form">${fields.filter(f => f[3]).map(([k, l, v]) => `<label><span>${l}</span><input data-f="${k}" value="${esc(v ?? '')}" placeholder="${v === null ? '(multiple values — left unchanged)' : ''}" spellcheck="false"></label>`).join('')}</div>
-    <div class="btns">${sameAlbum ? `<button class="btn btn-ghost" data-d="mb">Fill in from MusicBrainz</button>` : ''}<span class="grow"></span>
-      <button class="btn btn-ghost" data-d="cancel">Cancel</button><button class="btn btn-green" data-d="save">Save</button></div>`, 'wide');
-  const initial = Object.fromEntries($$('[data-f]', d).map(i => [i.dataset.f, i.value]));
-  $('[data-f]', d)?.focus();
-  modalBg.onclick = async e => {
-    const b = e.target.closest('[data-d]')?.dataset.d;
-    if (b === 'cancel' || e.target === modalBg) closeDialog();
-    else if (b === 'mb') { closeDialog(); musicBrainz(idxs); }
-    else if (b === 'save') {
-      const changed = {};
-      for (const i of $$('[data-f]', d)) if (i.value !== initial[i.dataset.f]) changed[i.dataset.f] = i.value.trim();
-      closeDialog();
-      if (!Object.keys(changed).length) return;
-      const ups = ts.map(t => {
-        const u = { path: t.path };
-        if ('title' in changed) u.title = changed.title;
-        if ('artist' in changed) {
-          const list = changed.artist.split(';').map(x => x.trim()).filter(Boolean);
-          u.artist = list.join(', '); if (list.length > 1) u.artists = list;
-        }
-        if ('album' in changed) u.album = changed.album;
-        if ('albumArtist' in changed) u.albumArtist = changed.albumArtist;
-        if ('trackNo' in changed) u.trackNo = parseInt(changed.trackNo) || 0;
-        if ('discNo' in changed) u.discNo = parseInt(changed.discNo) || 0;
-        if ('year' in changed) u.year = parseInt(changed.year) || 0;
-        if ('genres' in changed) u.genres = changed.genres.split(';').map(x => x.trim()).filter(Boolean);
-        return u;
-      });
-      writeTags(ups);
-    }
-  };
-  modalBg.onkeydown = e => { if (e.key === 'Escape') closeDialog(); if (e.key === 'Enter') $('[data-d="save"]', d).click(); };
-}
+// The tag editor (editTags) is in tagger.js
 
 // Writes tags; if they touch the playing track, it is reloaded at the same position
 async function writeTags(ups) {
@@ -2289,7 +2273,7 @@ function targetPath(t, pattern) {
   const ext = t.path.match(/\.[^.\\/]+$/)?.[0] || '';
   const a = S.albumMap.get(albumKeyOf(t));
   const multi = a && new Set(a.tracks.map(i => S.tracks[i].discNo || 1)).size > 1;
-  const fa = folderArtistOf(t);
+  const fa0 = folderArtistOf(t), fa = fa0 && !fa0.album ? fa0 : null;   // organizing only follows real artist folders
   const dirs = fa ? t.path.slice(fa.dir.length + 1).split(/[\\/]/).slice(0, -1) : [];
   const vals = {
     artist: fa?.name || t._owner || t.albumArtist || t.artist, album: t.album, title: t.title,
@@ -2361,7 +2345,7 @@ async function runMoves(moves) {
 // `done(pattern)` runs after "Use pattern" (it also becomes the default pattern).
 function patternEditor(start, done) {
   let pat = start;
-  const sample = S.tracks[P.current] || S.tracks.find(t => folderArtistOf(t)) || S.tracks[0];
+  const sample = S.tracks[P.current] || S.tracks.find(t => folderArtistOf(t) && !folderArtistOf(t).album) || S.tracks[0];
   const preview = () => {
     if (!sample) return '';
     const to = targetPath(sample, pat), r = rootOf(sample.path);

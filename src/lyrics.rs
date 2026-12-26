@@ -219,7 +219,9 @@ pub async fn save_lyrics(path: String, text: String, lrc: bool, embed: bool) -> 
     tauri::async_runtime::spawn_blocking(move || {
         let p = Path::new(&path);
         if lrc {
-            fs::write(lrc_target(p), &text).map_err(|e| format!("Couldn't write the .lrc: {e}"))?;
+            // The song's own .lrc is rewritten where it is (next to it or in Lyrics/)
+            let target = sidecars(p).into_iter().find(|f| f.extension().is_some_and(|e| e.eq_ignore_ascii_case("lrc"))).unwrap_or_else(|| lrc_target(p));
+            fs::write(target, &text).map_err(|e| format!("Couldn't write the .lrc: {e}"))?;
         }
         if embed {
             embed_lyrics(p, &text)?;

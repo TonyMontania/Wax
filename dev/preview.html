@@ -33,6 +33,8 @@
   });
   // A CUE sheet album and two duplicates
   ['Teardrop', 'Angel', 'Inertia Creeps'].forEach((title, k) => tracks.push({ path: `C:\\Music\\Massive Attack\\Mezzanine (CUE)\\Mezzanine.cue#0${k + 1}`, title, artist: 'Massive Attack', album: 'Mezzanine (CUE)', albumArtist: 'Massive Attack', trackNo: k + 1, discNo: 0, year: 1998, duration: 300 + k * 20, added: 1700000000, size: 5000, genres: ['Trip hop'], artists: [], cue: { file: 'C:\\Music\\Massive Attack\\Mezzanine (CUE)\\Mezzanine.flac', startMs: k * 300000, endMs: (k + 1) * 300000 } }));
+  // A soundtrack folder right inside the music folder, with credits in the album-artist tag
+  ['Rules of Nature', 'Red Sun', 'It Has To Be This Way'].forEach((title, k) => tracks.push({ path: `C:\\Music\\Game OST\\0${k + 1} ${title}.flac`, title, artist: k ? 'Composer A & Composer B, Vocals: Singer' : 'Composer A, Remixer', album: 'Game: Vocal Tracks', albumArtist: `Written by: Composer ${'ABC'[k]} | STUDIO`, trackNo: k + 1, discNo: 1, year: 2013, duration: 240, added: 1700000000, size: 1000, genres: ['Soundtrack'] }));
   for (const src of [tracks[0], tracks[1]]) tracks.push({ ...src, path: src.path.replace('.mp3', '.flac'), size: 30000000 });
   const hue = s => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
   const cover = p => {
@@ -83,6 +85,12 @@
     download_update: async () => { for (let i = 1; i <= 10; i++) { await new Promise(r => setTimeout(r, 150)); window.__TAURI__.event.emit('update-progress', { done: i * 560000, total: 5600000 }); } return 'Wax_1.1.1_amd64-setup.exe'; },
     apply_update: () => 'exit', quit_app: () => {}, restart_app: () => {},
     party_lyrics: () => ({ found: true, synced: "[00:00.00]Lyrics from the host\n[00:05.00]Second line", source: 'Local .lrc file' }),
+    read_tags: ({ paths }) => paths.map(p => { const t = tracks.find(x => x.path === p) || {};
+      return { path: p, fields: { title: t.title, artist: t.artist, album: t.album, albumArtist: t.albumArtist, trackNo: String(t.trackNo || ''), discNo: '1', year: String(t.year || ''), genre: (t.genres || []).join('; '), ...(t.trackNo % 2 ? { composer: 'Somebody' } : {}) },
+        extra: [{ key: 'ENCODER', value: 'LAME 3.100' }, ...(t.trackNo === 1 ? [{ key: 'MOOD', value: 'Calm' }] : [])], pictures: 1,
+        cover: { path: cover(p), width: 1000, height: 1000, bytes: 180000, mime: 'image/jpeg' },
+        info: { format: p.endsWith('.flac') ? 'Flac' : 'Mpeg', tag: p.endsWith('.flac') ? 'VorbisComments' : 'Id3v2', bitrate: 320, sampleRate: 44100, bitDepth: 16, channels: 2, duration: t.duration, size: 9000000 } }; }),
+    write_tags: ({ updates }) => { window.__lastUpdates = updates; return { tracks: updates.map(u => ({ ...tracks.find(x => x.path === u.path), ...(u.title != null ? { title: u.title } : {}) })), errors: [] }; },
     party_request: () => {}, party_share: async () => { await new Promise(r => setTimeout(r, 300)); return 1000000000; }, forget_artist_photos: () => {},
     organize_files: ({ moves }) => ({ moved: moves.map(m => [m.from, m.to]), errors: [] }),
     set_shortcuts: () => [], watch_folders: () => {}, media_update: () => {}, tray_tooltip: () => {}, taskbar_playing: () => {}, osd_show: () => {}, append_history: () => {},
@@ -106,7 +114,7 @@
       const s = document.createElement('script'); s.src = '../ui/app.js?' + Date.now();
       s.onload = () => {
         const x = document.createElement('script'); x.src = '../ui/extras.js?' + Date.now();
-        x.onload = () => { const y = document.createElement('script'); y.src = '../ui/party.js?' + Date.now(); y.onload = () => { const m = document.createElement('script'); m.src = '../ui/more.js?' + Date.now(); document.body.appendChild(m); }; document.body.appendChild(y); };
+        x.onload = () => { const y = document.createElement('script'); y.src = '../ui/party.js?' + Date.now(); y.onload = () => { const m = document.createElement('script'); m.src = '../ui/more.js?' + Date.now(); m.onload = () => { const g = document.createElement('script'); g.src = '../ui/tagger.js?' + Date.now(); document.body.appendChild(g); }; document.body.appendChild(m); }; document.body.appendChild(y); };
         document.body.appendChild(x);
       };
       document.body.appendChild(s);

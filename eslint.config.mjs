@@ -1,6 +1,6 @@
 // Checks the interface's scripts: npx eslint@10 ui
 // The scripts in ui/ are plain <script>s sharing one global scope (engine.js → app.js →
-// extras.js → party.js → more.js), so what one declares at the top level is known to the others.
+// extras.js → party.js → more.js → tagger.js), so what one declares at the top level is known to the others.
 import { readFileSync, readdirSync } from 'node:fs';
 
 const UI = 'ui';

@@ -26,6 +26,7 @@ mod lyrics;
 mod online;
 mod party;
 mod player;
+mod tags;
 mod updater;
 
 use std::collections::hash_map::DefaultHasher;
@@ -324,6 +325,7 @@ fn main() {
             library::load_library,
             library::scan_folders,
             library::write_tags,
+            tags::read_tags,
             library::organize_files,
             library::export_m3u,
             library::import_m3u,
