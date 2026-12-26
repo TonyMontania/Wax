@@ -336,6 +336,7 @@ fn main() {
             analysis::start_analysis_scan,
             analysis::stop_analysis_scan,
             itunes::import_itunes,
+            library::sync_finish,
             tags::read_tags,
             tags::audio_props,
             library::organize_files,

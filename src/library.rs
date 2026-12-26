@@ -760,6 +760,76 @@ pub async fn copy_files(app: AppHandle, items: Vec<CopyItem>, m3u: Option<(Strin
     .map_err(|e| e.to_string())
 }
 
+/* ───────────── Syncing a device ─────────────
+A synced folder (a phone, an SD card, a USB stick) has a `.wax-sync` file listing what Wax put
+there. Syncing again copies only what's new or changed, and removes what Wax put there before
+and isn't in the selection anymore. Files Wax didn't put there are never touched. */
+
+const SYNC_LIST: &str = ".wax-sync";
+
+#[derive(Serialize)]
+pub struct SyncResult {
+    removed: usize,
+    errors: Vec<String>,
+}
+
+fn rel_key(rel: &str) -> String {
+    rel.replace('/', "\\").to_lowercase()
+}
+
+/// Writes the playlists, removes what's no longer selected and keeps the list for next time
+#[tauri::command]
+pub async fn sync_finish(root: String, keep: Vec<String>, playlists: Vec<(String, String)>, prune: bool) -> Result<SyncResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = PathBuf::from(&root);
+        let mut errors = Vec::new();
+        for (rel, text) in &playlists {
+            if let Err(e) = fs::write(root.join(rel), text) {
+                errors.push(format!("{rel}: {e}"));
+            }
+        }
+        let list = root.join(SYNC_LIST);
+        let before: Vec<String> = fs::read_to_string(&list).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+        let mut now: Vec<String> = keep.clone();
+        now.extend(playlists.iter().map(|(rel, _)| rel.clone()));
+        let wanted: std::collections::HashSet<String> = now.iter().map(|r| rel_key(r)).collect();
+        let mut removed = 0;
+        if prune {
+            for rel in before.iter().filter(|r| !wanted.contains(&rel_key(r))) {
+                // Only inside the folder, never "..\"
+                if rel.contains("..") || Path::new(rel).is_absolute() {
+                    continue;
+                }
+                let p = root.join(rel);
+                match fs::remove_file(&p) {
+                    Ok(()) => {
+                        removed += 1;
+                        // Folders left empty go too (up to the synced folder)
+                        let mut dir = p.parent().map(Path::to_path_buf);
+                        while let Some(d) = dir {
+                            if d == root || fs::remove_dir(&d).is_err() {
+                                break;
+                            }
+                            dir = d.parent().map(Path::to_path_buf);
+                        }
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                    Err(e) => errors.push(format!("{rel}: {e}")),
+                }
+            }
+        } else {
+            // Not removed: still Wax's, for a later sync that does remove
+            now.extend(before.into_iter().filter(|r| !wanted.contains(&rel_key(r))));
+        }
+        if let Err(e) = fs::write(&list, serde_json::to_string(&now).unwrap_or_default()) {
+            errors.push(format!("{SYNC_LIST}: {e}"));
+        }
+        Ok(SyncResult { removed, errors })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 pub async fn pick_dir(app: AppHandle, title: String) -> Option<String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -1065,6 +1135,34 @@ pub fn watch_folders(app: AppHandle, state: State<FolderWatch>, folders: Vec<Str
 
 #[cfg(test)]
 mod tests {
+
+    /// Syncing removes only what Wax put there before and isn't selected anymore
+    #[test]
+    fn sync_removes_only_its_own_files() {
+        let root = std::env::temp_dir().join(format!("wax_sync_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("A").join("X")).unwrap();
+        fs::create_dir_all(root.join("B")).unwrap();
+        for f in ["A/X/1.mp3", "B/2.mp3", "mine.mp3"] {
+            fs::write(root.join(f), b"x").unwrap();
+        }
+        let r = root.to_string_lossy().into_owned();
+        let run = |keep: &[&str], prune: bool| {
+            tauri::async_runtime::block_on(sync_finish(r.clone(), keep.iter().map(|s| s.to_string()).collect(), vec![("Mix.m3u8".into(), "#EXTM3U\n".into())], prune)).unwrap()
+        };
+        run(&["A\\X\\1.mp3", "B\\2.mp3"], true);
+        // B\2.mp3 isn't selected anymore; mine.mp3 was never Wax's
+        let res = run(&["A\\X\\1.mp3"], true);
+        assert_eq!(res.removed, 1);
+        assert!(!root.join("B").exists(), "the empty folder goes too");
+        assert!(root.join("A/X/1.mp3").exists() && root.join("mine.mp3").exists() && root.join("Mix.m3u8").exists());
+        // Without removing, nothing goes and the list keeps it for later
+        run(&[], false);
+        assert!(root.join("A/X/1.mp3").exists());
+        assert_eq!(run(&[], true).removed, 1, "1.mp3 goes once removing is on");
+        let _ = fs::remove_dir_all(&root);
+    }
+
     use super::*;
     #[test]
     fn converts_to_mp3() {
