@@ -14,6 +14,7 @@
 //!   audio     → keeps the OutputStream alive; the mixer runs inside rodio.
 //!   events    → forwards mixer events to the frontend and publishes the position.
 
+use std::collections::VecDeque;
 use std::f32::consts::{FRAC_PI_2, PI};
 use std::fs::File;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
@@ -108,15 +109,178 @@ struct Voice {
     id: u64,
     src: Buffered,
     gain: f32,
+    /// Position in the song (frames at the output rate), whatever the playback speed
     frames: u64,
     total: u64,
     fade_in: u64,
+    /// Playing at another speed: the time stretcher, and the position where it started
+    stretch: Option<(Stretch, u64)>,
+    /// Frames the stretcher had read but not played, when going back to normal speed
+    pending: VecDeque<(f32, f32)>,
 }
 
 impl Voice {
+    /// The next output frame at `speed` (1 = normal), moving the position on
     #[inline]
-    fn pull(&mut self) -> Option<(f32, f32)> {
-        self.src.frame()
+    fn pull(&mut self, speed: f32) -> Option<(f32, f32)> {
+        let Voice { src, pending, stretch, frames, .. } = self;
+        if speed == 1.0 {
+            if let Some((st, origin)) = stretch.take() {
+                // Back to normal: carry on right where the stretcher's last window ended
+                let (rest, at) = st.into_rest();
+                rest.into_iter().rev().for_each(|f| pending.push_front(f));
+                *frames = origin + at;
+            }
+            let f = pending.pop_front().or_else(|| src.frame());
+            if f.is_some() {
+                *frames += 1;
+            }
+            return f;
+        }
+        let (st, origin) = stretch.get_or_insert_with(|| (Stretch::new(src.rate), *frames));
+        let f = st.next(&mut || pending.pop_front().or_else(|| src.frame()), speed);
+        *frames = *origin + st.position();
+        f
+    }
+}
+
+/* ───────────── Playback speed ─────────────
+WSOLA time stretch: the sound is cut into overlapping windows (40 ms); each next window is taken
+from where the input should be at this speed, moved a little (up to ±10 ms) to where it best
+matches how the previous one goes on, and cross-faded in. Voices keep their pitch. */
+
+struct Stretch {
+    /// Window and hop (frames), and how far a window can move to match
+    n: usize,
+    hs: usize,
+    search: usize,
+    /// Input read so far, from absolute frame `start`
+    inp: VecDeque<(f32, f32)>,
+    start: u64,
+    /// Where the input should be now (absolute, fractional), and the last window used
+    ana: f64,
+    prev: Option<u64>,
+    out: Vec<(f32, f32)>,
+    out_pos: usize,
+    ended: bool,
+}
+
+impl Stretch {
+    fn new(rate: u32) -> Stretch {
+        let n = ((rate as f64 * 0.04) as usize).max(64) & !1;
+        Stretch { n, hs: n / 2, search: (rate as usize / 100).max(8), inp: VecDeque::new(), start: 0, ana: 0.0, prev: None, out: Vec::new(), out_pos: 0, ended: false }
+    }
+
+    /// Frames of the song played so far (input frames)
+    fn position(&self) -> u64 {
+        self.ana as u64
+    }
+
+    fn at(&self, abs: u64) -> (f32, f32) {
+        abs.checked_sub(self.start).and_then(|i| self.inp.get(i as usize).copied()).unwrap_or((0.0, 0.0))
+    }
+
+    fn fill(&mut self, upto: u64, read: &mut dyn FnMut() -> Option<(f32, f32)>) {
+        while !self.ended && self.start + (self.inp.len() as u64) < upto {
+            match read() {
+                Some(f) => self.inp.push_back(f),
+                None => self.ended = true,
+            }
+        }
+    }
+
+    fn next(&mut self, read: &mut dyn FnMut() -> Option<(f32, f32)>, speed: f32) -> Option<(f32, f32)> {
+        if self.out_pos >= self.out.len() && !self.block(read, speed as f64) {
+            return None;
+        }
+        let f = self.out[self.out_pos];
+        self.out_pos += 1;
+        Some(f)
+    }
+
+    /// Makes the next `hs` output frames. False at the end of the song.
+    fn block(&mut self, read: &mut dyn FnMut() -> Option<(f32, f32)>, speed: f64) -> bool {
+        let (n, hs, search) = (self.n as u64, self.hs as u64, self.search as u64);
+        let ana = self.ana as u64;
+        self.fill(ana + search + n, read);
+        let end = self.start + self.inp.len() as u64;
+        self.out.clear();
+        self.out_pos = 0;
+        let chosen = match self.prev {
+            None => {
+                // The very first window: as it is
+                for i in 0..hs.min(end.saturating_sub(ana)) {
+                    self.out.push(self.at(ana + i));
+                }
+                ana
+            }
+            Some(prev) => {
+                let natural = prev + hs;
+                if end < natural + hs {
+                    // The end of the song: what's left of the last window
+                    for i in natural..end {
+                        self.out.push(self.at(i));
+                    }
+                    self.prev = None;
+                    self.ana = end as f64;
+                    self.drop_before(end);
+                    return !self.out.is_empty();
+                }
+                // The best match for how the previous window goes on (mono, every 4th frame)
+                let lo = ana.saturating_sub(search).max(self.start);
+                let hi = (ana + search).min(end.saturating_sub(hs));
+                let mut best = (f32::MIN, natural.min(hi).max(lo));
+                let mut c = lo;
+                while c <= hi {
+                    let (mut dot, mut en) = (0.0f32, 1e-9f32);
+                    let mut i = 0;
+                    while i < hs {
+                        let (a, b) = self.at(natural + i);
+                        let (x, y) = self.at(c + i);
+                        let (m1, m2) = (a + b, x + y);
+                        dot += m1 * m2;
+                        en += m2 * m2;
+                        i += 4;
+                    }
+                    let score = dot / en.sqrt();
+                    if score > best.0 {
+                        best = (score, c);
+                    }
+                    c += 2;
+                }
+                let c = best.1;
+                for i in 0..hs {
+                    let w = (i as f32 + 0.5) / hs as f32 * FRAC_PI_2;
+                    let (fo, fi) = (w.cos() * w.cos(), w.sin() * w.sin());
+                    let (a, b) = self.at(natural + i);
+                    let (x, y) = self.at(c + i);
+                    self.out.push((a * fo + x * fi, b * fo + y * fi));
+                }
+                c
+            }
+        };
+        self.prev = Some(chosen);
+        self.ana += hs as f64 * speed;
+        let keep = (chosen + hs).min((self.ana as u64).saturating_sub(search));
+        self.drop_before(keep);
+        !self.out.is_empty()
+    }
+
+    fn drop_before(&mut self, abs: u64) {
+        while self.start < abs && self.inp.pop_front().is_some() {
+            self.start += 1;
+        }
+    }
+
+    /// Going back to normal speed: the input that follows the last window, and its position
+    fn into_rest(mut self) -> (VecDeque<(f32, f32)>, u64) {
+        let from = match self.prev {
+            Some(p) => p + self.hs as u64,
+            None => self.ana as u64,
+        };
+        // Output already made but not played yet is skipped: it's at most one hop (20 ms)
+        self.drop_before(from);
+        (self.inp, from)
     }
 }
 
@@ -132,13 +296,14 @@ struct Buffered {
     rx: Receiver<Vec<f32>>,
     buf: Vec<f32>,
     pos: usize,
+    rate: u32,
 }
 
 impl Buffered {
     fn spawn(dec: SymSource, out_rate: u32) -> Buffered {
         let (tx, rx) = sync_channel::<Vec<f32>>(BUFFER_CHUNKS);
         let _ = std::thread::Builder::new().name("wax-decode".into()).spawn(move || produce(dec, out_rate, &tx));
-        Buffered { rx, buf: Vec::new(), pos: 0 }
+        Buffered { rx, buf: Vec::new(), pos: 0, rate: out_rate }
     }
 
     /// Waits (off the audio thread) until the first audio is ready, so playback starts cleanly.
@@ -625,6 +790,7 @@ enum Mix {
     Next(Option<Voice>),
     Pause(bool),
     Volume(f32),
+    Speed(f32),
     Eq(Option<Eq>),
     Crossfeed(Option<Crossfeed>),
     Stop,
@@ -650,6 +816,7 @@ struct Mixer {
     ramp: f32,
     vol: f32,
     vol_t: f32,
+    speed: f32,
     eq: Option<Eq>,
     xfeed: Option<Crossfeed>,
     buf: [f32; 2],
@@ -672,6 +839,7 @@ impl Mixer {
             ramp: 1.0 / (rate as f32 * 0.012),
             vol: 0.8,
             vol_t: 0.8,
+            speed: 1.0,
             eq: None,
             xfeed: None,
             buf: [0.0; 2],
@@ -714,6 +882,7 @@ impl Mixer {
                 Mix::Next(v) => self.next = v,
                 Mix::Pause(p) => self.paused = p,
                 Mix::Volume(v) => self.vol_t = v.clamp(0.0, 1.5),
+                Mix::Speed(x) => self.speed = if (x - 1.0).abs() < 0.005 { 1.0 } else { x.clamp(0.5, 2.0) },
                 Mix::Eq(e) => self.eq = e,
                 Mix::Crossfeed(x) => self.xfeed = x,
                 Mix::Stop => {
@@ -759,13 +928,12 @@ impl Mixer {
         let (mut l, mut r) = (0.0f32, 0.0f32);
 
         if let Some(v) = self.cur.as_mut() {
-            match v.pull() {
+            let fade = if v.fade_in > 0 && v.frames < v.fade_in { (v.frames as f32 / v.fade_in as f32 * FRAC_PI_2).sin() } else { 1.0 };
+            match v.pull(self.speed) {
                 Some((a, b)) => {
-                    let fade = if v.fade_in > 0 && v.frames < v.fade_in { (v.frames as f32 / v.fade_in as f32 * FRAC_PI_2).sin() } else { 1.0 };
                     let g = v.gain * fade;
                     l += a * g;
                     r += b * g;
-                    v.frames += 1;
                     self.shared.pos.store(v.frames, Relaxed);
                 }
                 None => {
@@ -790,7 +958,7 @@ impl Mixer {
 
         if let Some((v, pos, len)) = self.out.as_mut() {
             let done = *pos >= *len;
-            match (done, v.pull()) {
+            match (done, v.pull(self.speed)) {
                 (false, Some((a, b))) => {
                     let g = v.gain * ((*pos as f32 / *len as f32) * FRAC_PI_2).cos();
                     l += a * g;
@@ -850,6 +1018,7 @@ enum Ctl {
     Seek(u64),
     Pause(bool),
     Volume(f32),
+    Speed(f32),
     Eq(EqSettings),
     Crossfeed(u8),
     Stop,
@@ -884,6 +1053,8 @@ fn open_voice(spec: &TrackSpec, rate: u32, start_ms: u64) -> Result<Voice, Strin
         frames: start * rate as u64 / 1000,
         total: total_ms * rate as u64 / 1000,
         fade_in: spec.crossfade_ms * rate as u64 / 1000,
+        stretch: None,
+        pending: VecDeque::new(),
     })
 }
 
@@ -1245,6 +1416,7 @@ impl Engine {
                         }
                         Ctl::Pause(p) => send(Mix::Pause(p)),
                         Ctl::Volume(v) => send(Mix::Volume(v)),
+                        Ctl::Speed(x) => send(Mix::Speed(x)),
                         Ctl::Eq(s) => send(Mix::Eq(Eq::new(&s, rate()))),
                         Ctl::Crossfeed(l) => send(Mix::Crossfeed(Crossfeed::new(l, rate()))),
                         Ctl::Stop => {
@@ -1313,6 +1485,10 @@ impl Engine {
     pub fn volume(&self, v: f32) {
         self.send(Ctl::Volume(v));
     }
+    /// Playback speed (0.5–2), keeping the pitch
+    pub fn speed(&self, x: f32) {
+        self.send(Ctl::Speed(x));
+    }
     pub fn eq(&self, s: EqSettings) {
         self.send(Ctl::Eq(s));
     }
@@ -1376,6 +1552,52 @@ mod tests {
     fn spec(id: u64, f: &str, xf: u64) -> TrackSpec {
         TrackSpec { id, path: format!("{}/{f}", dir()), gain_db: 0.0, duration_ms: 3000, crossfade_ms: xf, start_ms: 0, end_ms: 0 }
     }
+    #[test]
+    fn speed_keeps_position_and_length() {
+        let rate = 44_100;
+        for speed in [1.5f32, 0.75] {
+            let mut v = open_voice(&spec(1, "a.flac", 0), rate, 0).unwrap();
+            let total = v.total;
+            let mut out = 0u64;
+            // Half a second at normal speed, the rest at `speed`
+            while out < rate as u64 / 2 && v.pull(1.0).is_some() {
+                out += 1;
+            }
+            let mut energy = 0.0f64;
+            while let Some((l, r)) = v.pull(speed) {
+                out += 1;
+                energy += (l * l + r * r) as f64;
+            }
+            let expect = rate as f64 / 2.0 + (total as f64 - rate as f64 / 2.0) / speed as f64;
+            assert!((out as f64 - expect).abs() < expect * 0.03, "{speed}: {out} frames, expected ~{expect}");
+            assert!(v.frames.abs_diff(total) < rate as u64 / 20, "{speed}: ended at frame {} of {total}", v.frames);
+            assert!(energy > 1.0, "{speed}: silent");
+        }
+        // The pitch stays: as many zero crossings per second of output at 1.5× as at 1×
+        let crossings = |speed: f32| {
+            let mut v = open_voice(&spec(3, "a.flac", 0), rate, 0).unwrap();
+            let (mut last, mut n) = (0.0f32, 0u32);
+            for _ in 0..rate {
+                let (l, _) = v.pull(speed).unwrap();
+                if (l >= 0.0) != (last >= 0.0) {
+                    n += 1;
+                }
+                last = l;
+            }
+            n as f32
+        };
+        let (c1, c15) = (crossings(1.0), crossings(1.5));
+        assert!((c15 / c1 - 1.0).abs() < 0.05, "pitch moved: {c1} vs {c15} crossings");
+        // Back to normal speed mid-song: the position carries on from where it was
+        let mut v = open_voice(&spec(2, "a.flac", 0), rate, 0).unwrap();
+        for _ in 0..rate {
+            v.pull(1.25);
+        }
+        let at = v.frames;
+        v.pull(1.0);
+        assert!(at.abs_diff(v.frames) < rate as u64 / 25, "jumped from {at} to {}", v.frames);
+    }
+
     fn mixer(rate: u32) -> (Mixer, Sender<Mix>, Receiver<AudioEvent>) {
         let (tx, rx) = channel();
         let (etx, erx) = channel();

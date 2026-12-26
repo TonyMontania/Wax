@@ -45,6 +45,7 @@ function paletteCommands() {
       { label: 'Sync the song\'s lyrics…', kind: 'Song', keys: 'lrc', run: () => lyricsEditor(P.current) },
       { label: 'Go to the playing album', kind: 'Song', run: () => go({ view: 'album', arg: albumKeyOf(t) }) },
       { label: 'Go to the playing artist', kind: 'Song', run: () => go({ view: 'artist', arg: artistOf(t) }) }] : []),
+    ...SPEEDS.map(x => ({ label: `Speed ${speedLabel(x)}${x === 1 ? ' (normal)' : ''}`, kind: 'Player', keys: 'playback rate tempo', run: () => setSpeed(x) })),
     { label: 'Show or hide lyrics', kind: 'Player', run: () => setLyricsPanel(!lyricsOpen()) },
     { label: 'Mini player', kind: 'Window', run: () => invoke('toggle_mini', { show: true }) },
     { label: 'New playlist', kind: 'Library', run: () => newPlaylist() },

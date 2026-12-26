@@ -4,7 +4,7 @@
    play/pause/timeupdate/ended/error/loadedmetadata/seeked events) and adds:
      load(track, opts)        loads and plays a track
      setNext(track, opts)     preloads the next one (gapless / crossfade)
-     setVolume(v), setEq(eq)
+     setVolume(v), setEq(eq), setSpeed(x)
      'advanced' event         the engine moved on to the preloaded track (detail = track)
    If the engine isn't available or can't decode a file (e.g. OPUS),
    that track is played with the WebView's <audio>. */
@@ -26,6 +26,7 @@ class WaxAudio extends EventTarget {
     this._dur = 0;
     this.vol = 0.8;
     this.gain = 1;
+    this.speed = 1;
     for (const ev of ['play', 'pause', 'ended', 'error', 'timeupdate', 'loadedmetadata', 'playing', 'seeked']) {
       this.html.addEventListener(ev, () => { if (this.mode === 'html') this.emit(ev); });
     }
@@ -45,7 +46,7 @@ class WaxAudio extends EventTarget {
   get currentTime() {
     if (this.mode === 'html') return this.html.currentTime;
     // The engine reports the position 4 times per second: interpolate in between
-    const p = this._paused ? this._pos : this._pos + (performance.now() - this._posAt) / 1000;
+    const p = this._paused ? this._pos : this._pos + (performance.now() - this._posAt) / 1000 * this.speed;
     return this._dur ? Math.min(p, this._dur) : p;
   }
   set currentTime(s) { this.seek(s); }
@@ -88,6 +89,7 @@ class WaxAudio extends EventTarget {
     this.mode = 'html';
     this.id = ++this.seq;
     this.html.src = window.__TAURI__.core.convertFileSrc(track.path);
+    this.html.playbackRate = this.speed;
     this.applyHtmlVolume();
     if (startAt > 0) this.html.addEventListener('loadedmetadata', () => { this.html.currentTime = startAt; }, { once: true });
     if (autoplay) this.html.play().catch(e => { if (e.name !== 'AbortError') console.warn(e); });
@@ -125,6 +127,13 @@ class WaxAudio extends EventTarget {
   }
   applyHtmlVolume() { this.html.volume = Math.min(1, Math.max(0, this.vol * this.gain)); }
   setEq(settings) { if (this.rust) this.invoke('audio_eq', { settings }); }
+  /** Playback speed (0.5–2) with the same pitch */
+  setSpeed(x) {
+    this._pos = this.currentTime; this._posAt = performance.now();
+    this.speed = x;
+    this.html.playbackRate = x; this.html.preservesPitch = true;
+    if (this.rust) this.invoke('audio_speed', { speed: x });
+  }
 
   /** Preloads the next track in the engine (gapless / crossfade). */
   setNext(track, { gainDb = 0, crossfadeMs = 0 } = {}) {

@@ -167,6 +167,7 @@ async function setOutput(quiet = false) {
   setVolume(S.prefs.volume, S.prefs.muted);
   applyEq();
   invoke('audio_crossfeed', { level: +S.prefs.crossfeed || 0 }).catch(() => {});
+  if (audio.speed !== 1) audio.setSpeed(audio.speed);
   if (t && audio.mode === 'rust' && audio.track) audio.load(t, { autoplay: playing, startAt: pos, gainDb: gainFor(t) });
   syncNext();
   if (route.view === 'settings') rerender();

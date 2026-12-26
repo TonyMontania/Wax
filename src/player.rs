@@ -50,6 +50,11 @@ pub fn audio_volume(p: State<Player>, volume: f32) -> Result<(), String> {
     Ok(())
 }
 #[tauri::command]
+pub fn audio_speed(p: State<Player>, speed: f32) -> Result<(), String> {
+    engine(&p)?.speed(speed);
+    Ok(())
+}
+#[tauri::command]
 pub fn audio_eq(p: State<Player>, settings: EqSettings) -> Result<(), String> {
     engine(&p)?.eq(settings);
     Ok(())

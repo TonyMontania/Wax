@@ -808,8 +808,13 @@ function playTrack(i, autoplay = true, opts = {}) {
   const t = S.tracks[i]; if (!t) return;
   Party.sharedNow = null;
   finishListen();
+  rememberPosition();
   P.current = i;
-  if (!opts.engineLoaded) audio.load(t, { autoplay, startAt: opts.startAt || 0, gainDb: gainFor(t) });
+  applySpeedFor(t);
+  // Long files (audiobooks, podcasts, mixes) start where they were left
+  const resume = opts.startAt || opts.engineLoaded ? 0 : resumePoint(t);
+  if (resume) toast(`Picking up at ${fmt(resume)}`);
+  if (!opts.engineLoaded) audio.load(t, { autoplay, startAt: opts.startAt || resume, gainDb: gainFor(t) });
   if (autoplay) {
     S.prefs.plays[t.path] = (S.prefs.plays[t.path] || 0) + 1;
     const k = albumKeyOf(t);

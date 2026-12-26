@@ -362,6 +362,7 @@ fn main() {
             player::audio_pause,
             player::audio_seek,
             player::audio_volume,
+            player::audio_speed,
             player::audio_eq,
             player::audio_stop,
             player::audio_crossfeed,
