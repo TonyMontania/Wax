@@ -143,10 +143,38 @@ fn cover_preview(pic: &Picture) -> Option<CoverInfo> {
     Some(CoverInfo { path: path.to_string_lossy().into_owned(), width, height, bytes: data.len(), mime: pic.mime_type().map(|m| m.as_str().to_string()).unwrap_or_default() })
 }
 
+fn info_of(file: &lofty::file::TaggedFile, size: u64) -> AudioInfo {
+    let pr = file.properties();
+    AudioInfo {
+        format: format!("{:?}", file.file_type()),
+        tag: String::new(),
+        bitrate: pr.audio_bitrate().or(pr.overall_bitrate()).unwrap_or(0),
+        sample_rate: pr.sample_rate().unwrap_or(0),
+        bit_depth: pr.bit_depth().unwrap_or(0),
+        channels: pr.channels().unwrap_or(0),
+        duration: pr.duration().as_secs_f64(),
+        size,
+    }
+}
+
+/// The audio of a file (format, bitrate, sample rate, bits, channels), for the signal path
+#[tauri::command]
+pub async fn audio_props(path: String) -> Result<AudioInfo, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let p = Path::new(&path);
+        let size = fs::metadata(p).map(|m| m.len()).unwrap_or(0);
+        let file = Probe::open(p).map(|x| x.options(ParseOptions::new().read_cover_art(false))).and_then(|x| x.read()).map_err(|e| e.to_string())?;
+        Ok(info_of(&file, size))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 fn read_one(path: &str) -> FileTags {
     let mut out = FileTags { path: path.to_string(), ..Default::default() };
     let p = Path::new(path);
-    out.info.size = fs::metadata(p).map(|m| m.len()).unwrap_or(0);
+    let size = fs::metadata(p).map(|m| m.len()).unwrap_or(0);
+    out.info.size = size;
     let file = match Probe::open(p).map(|x| x.options(ParseOptions::new())).and_then(|x| x.read()) {
         Ok(f) => f,
         Err(e) => {
@@ -154,13 +182,7 @@ fn read_one(path: &str) -> FileTags {
             return out;
         }
     };
-    let pr = file.properties();
-    out.info.format = format!("{:?}", file.file_type());
-    out.info.bitrate = pr.audio_bitrate().or(pr.overall_bitrate()).unwrap_or(0);
-    out.info.sample_rate = pr.sample_rate().unwrap_or(0);
-    out.info.bit_depth = pr.bit_depth().unwrap_or(0);
-    out.info.channels = pr.channels().unwrap_or(0);
-    out.info.duration = pr.duration().as_secs_f64();
+    out.info = info_of(&file, size);
     let Some(tag) = file.primary_tag().or_else(|| file.first_tag()) else {
         out.info.tag = format!("{:?}", file.primary_tag_type());
         return out;

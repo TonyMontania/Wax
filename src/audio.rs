@@ -1280,7 +1280,6 @@ mod exclusive {
 pub struct Engine {
     tx: Mutex<Sender<Ctl>>,
     out_tx: Mutex<Sender<OutputReq>>,
-    #[allow(dead_code)]
     pub shared: Arc<Shared>,
 }
 

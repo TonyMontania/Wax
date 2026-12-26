@@ -85,6 +85,8 @@
     download_update: async () => { for (let i = 1; i <= 10; i++) { await new Promise(r => setTimeout(r, 150)); window.__TAURI__.event.emit('update-progress', { done: i * 560000, total: 5600000 }); } return 'Wax_1.1.1_amd64-setup.exe'; },
     apply_update: () => 'exit', quit_app: () => {}, restart_app: () => {},
     party_lyrics: () => ({ found: true, synced: "[00:00.00]Lyrics from the host\n[00:05.00]Second line", source: 'Local .lrc file' }),
+    audio_props: ({ path }) => /\.flac$/i.test(path) ? { format: 'Flac', bitrate: 2100, sampleRate: 96000, bitDepth: 24, channels: 2, duration: 240, size: 6e7 } : { format: 'Mpeg', bitrate: 320, sampleRate: 44100, bitDepth: 0, channels: 2, duration: 240, size: 9e6 },
+    audio_rate: () => 48000,
     read_tags: ({ paths }) => paths.map(p => { const t = tracks.find(x => x.path === p) || {};
       return { path: p, fields: { title: t.title, artist: t.artist, album: t.album, albumArtist: t.albumArtist, trackNo: String(t.trackNo || ''), discNo: '1', year: String(t.year || ''), genre: (t.genres || []).join('; '), ...(t.trackNo % 2 ? { composer: 'Somebody' } : {}) },
         extra: [{ key: 'ENCODER', value: 'LAME 3.100' }, ...(t.trackNo === 1 ? [{ key: 'MOOD', value: 'Calm' }] : [])], pictures: 1,

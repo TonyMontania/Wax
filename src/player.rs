@@ -49,6 +49,11 @@ pub fn audio_volume(p: State<Player>, volume: f32) -> Result<(), String> {
     engine(&p)?.volume(volume);
     Ok(())
 }
+/// The output's sample rate (the engine converts every file to it)
+#[tauri::command]
+pub fn audio_rate(p: State<Player>) -> Result<u32, String> {
+    Ok(engine(&p)?.shared.rate.load(std::sync::atomic::Ordering::Relaxed) as u32)
+}
 #[tauri::command]
 pub fn audio_speed(p: State<Player>, speed: f32) -> Result<(), String> {
     engine(&p)?.speed(speed);

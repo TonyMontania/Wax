@@ -1005,9 +1005,10 @@ function updateNowPlaying() {
   if (P.current < 0 && (Party.guest || Party.sharedNow != null) && partyNowPlaying()) return;
   const t = S.tracks[P.current];
   document.body.classList.toggle('empty-np', !t);
-  if (!t) { npTitle.textContent = npArtist.innerHTML = ''; return; }
+  if (!t) { npTitle.textContent = npArtist.innerHTML = ''; paintSignal(); return; }
   const key = albumKeyOf(t);
   npTitle.textContent = t.title; npTitle.dataset.go = 'album'; npTitle.dataset.arg = key;
+  paintSignal();
   npArtist.innerHTML = artistLinks(t._artists);
   npCover.dataset.cover = sbCover.dataset.cover = key;
   paintCover(npCover); paintCover(sbCover);

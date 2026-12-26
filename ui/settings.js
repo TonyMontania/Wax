@@ -119,6 +119,7 @@ VIEWS.settings = () => {
     ${setRow('Analyze library volume', `<span id="loud-status">${withRg} with ReplayGain tags · ${analyzed} analyzed by Wax</span>`, `<button class="btn btn-ghost btn-sm" data-action="loudness-scan">${S.loudScanning ? 'Stop' : 'Analyze'}</button>`)}
     ${setRow('Save the analysis in the files', 'Writes ReplayGain tags to the analyzed songs that have none, so other players use them too.', `<button class="btn btn-ghost btn-sm" data-action="rg-write">Write tags…</button>`)}
     ${setRow('Equalizer', eqState().enabled ? `On · ${esc(eqState().preset)}` : 'Off', `<button class="btn btn-ghost btn-sm" data-go="eq">Open</button>`)}
+    ${setRow('Show the quality under the song', 'FLAC 24/96, MP3 320… Click it to see the signal path, from the file to the device.', sw('qualityBadge', true))}
     ${setRow('Pick up long files where you left them', 'Audiobooks, podcasts and mixes over 20 minutes start where you stopped. They also keep their own playback speed (the 1× button in the player bar).', sw('resumeLong', true))}
     ${setRow('Auto DJ', 'When the list or album ends, keeps playing similar music from your library.', sw('autoDJ', false))}
     ${setRow('Auto DJ style', '', selectPref('autoDJMode', [['mix', 'Mix (artist, genre and era)'], ['artist', 'Same artist'], ['genre', 'Same genre'], ['era', 'Same era']], 'mix'))}
@@ -193,6 +194,7 @@ function applyPref(key) {
     case 'lfGenres': if (S.prefs.lfGenres) fetchArtistTags(); buildIndex(); rerender(); break;
     case 'lfInfo': rerender(); break;
     case 'discord': discordSync(); break;
+    case 'qualityBadge': paintSignal(); break;
     case 'remote': if (S.prefs.remote) remoteStart(true).then(rerenderSettings); else { remoteStop(); rerenderSettings(); } break;
   }
 }
