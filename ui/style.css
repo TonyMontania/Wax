@@ -406,6 +406,9 @@ input { font: inherit; }
 /* Favoritas */
 .np-fav { margin-left: 4px; flex: none; }
 .np-fav.on { color: var(--green); }
+.np-no { flex: none; }
+.np-no.on { color: #fff; }
+.np-no.on::after { display: none; }
 .np-fav.on::after { display: none; }
 .fav-ic { color: var(--green); margin-left: 8px; display: inline-flex; vertical-align: -1px; }
 
@@ -528,7 +531,7 @@ code { background: #282828; padding: 1px 6px; border-radius: 3px; font-size: 12p
 .chk input { accent-color: var(--green); }
 .user { cursor: default; }
 .user:hover span:not(.avatar) { color: #fff; }
-.empty-np .np-fav { visibility: hidden; }
+.empty-np .np-fav, .empty-np .np-no, .party-guest .np-no { visibility: hidden; }
 
 /* ───────────── Extras (extras.js) ───────────── */
 /* Background task: progress pill at the bottom right */

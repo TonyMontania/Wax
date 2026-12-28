@@ -20,7 +20,7 @@ const QF = {
   added: { num: t => t.added ? (Date.now() / 1000 - t.added) / 86400 : Infinity, days: true },
   bpm: { num: t => analysisOf(t)?.bpm || 0 }, key: { exact: t => [analysisOf(t)?.key, analysisOf(t)?.camelot] },
   // is:favorite, is:lossless…
-  is: { flag: { favorite: t => S.fav.has(t.path), fav: t => S.fav.has(t.path), lossless: t => LOSSLESS.test(audioPath(t)),
+  is: { flag: { favorite: t => S.fav.has(t.path), fav: t => S.fav.has(t.path), disliked: t => !!S.prefs.disliked?.[t.path], lossless: t => LOSSLESS.test(audioPath(t)),
     unrated: t => !(S.prefs.ratings?.[t.path] > 0), unplayed: t => !(S.prefs.plays?.[t.path] > 0), rated: t => S.prefs.ratings?.[t.path] > 0,
     played: t => S.prefs.plays?.[t.path] > 0, cue: t => !!t.cue } },
 };
@@ -182,7 +182,7 @@ function searchHelpHtml() {
     ${row('added:&lt;30d', 'added in the last 30 days (<code>d w m y</code>)')}
     ${row('length:&gt;6:00', 'longer than 6 minutes')}
     ${row('bpm:120-130', 'tempo and <code>key:Am</code>, once analyzed')}
-    ${row('is:favorite', '<code>is:lossless is:unrated is:unplayed is:played</code>')}
+    ${row('is:favorite', '<code>is:lossless is:unrated is:unplayed is:played is:disliked</code>')}
     ${row('genre:rock,metal', 'any of them')}
     ${row('-genre:live', 'leaves those out')}
     ${row('artist:"iron maiden"', 'quotes for spaces')}</table>`;

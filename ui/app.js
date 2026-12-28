@@ -63,6 +63,7 @@ const ICONS = {
   mic: K('M8 1.5a2.2 2.2 0 0 0-2.2 2.2v3.8a2.2 2.2 0 0 0 4.4 0V3.7A2.2 2.2 0 0 0 8 1.5zM3.8 7.3a4.2 4.2 0 0 0 8.4 0M8 11.5v3M5.6 14.5h4.8'),
   refresh: K('M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3'),
   moon: K('M13 9.6A5.6 5.6 0 0 1 6.4 3a5.6 5.6 0 1 0 6.6 6.6z'),
+  ban: K('M8 1.8a6.2 6.2 0 1 0 0 12.4A6.2 6.2 0 0 0 8 1.8zM3.7 3.7l8.6 8.6'),
   full: K('M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4'),
   lyside: K('M1.5 3.5h13v9h-13zM10 3.5v9', 1.2),
   // sidebar
@@ -571,7 +572,7 @@ const VIEWS = {
     filters.set('w-albums', q => { q = norm(q).trim(); return gridHtml('albums', q ? list.filter(a => a._s.includes(q)) : list, a => albumCard(a)); });
     const sortPick = `<select class="sel" id="alb-sort" title="Sort albums">${ALBUM_SORTS.map(([k, l]) => `<option value="${k}" ${k === key ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <button class="ib" data-action="alb-dir" title="Reverse the order">${ic(albumSortDir() > 0 ? 'sortUp' : 'sortDown', 12)}</button>`;
-    return `<div class="page-h"><h1>Albums</h1><div class="row"><span class="sub">${plural(S.albums.length, 'album', 'albums')}</span><span class="grow"></span>${sortPick}${filterBox('w-albums')}</div></div>
+    return `<div class="page-h"><h1>Albums</h1><div class="row"><span class="sub">${plural(S.albums.length, 'album', 'albums')}</span><button class="btn btn-ghost btn-sm" data-action="alb-random">${ic('shuffle', 12)} Random album</button><span class="grow"></span>${sortPick}${filterBox('w-albums')}</div></div>
       <div id="w-albums">${filters.get('w-albums')('')}</div>`;
   },
 
@@ -917,7 +918,8 @@ function playAlbum(key, start = 0) { const a = S.albumMap.get(key); if (a) playL
 function playArtistRadio(name) {
   const ar = S.artistMap.get(name) || S.artistMap.get(ownerOf(name)) || S.artistMap.get(resolveArtist(name)[0]); if (!ar) return;
   const was = S.prefs.shuffle; S.prefs.shuffle = true;
-  playList(ar.tracks, -1, { view: 'artist', arg: ar.name });
+  const liked = ar.tracks.filter(i => !isDisliked(i));
+  playList(liked.length ? liked : ar.tracks, -1, { view: 'artist', arg: ar.name });
   S.prefs.shuffle = was; syncModeButtons();
 }
 
@@ -929,7 +931,7 @@ function extendAutoDJ() {
   const sg = new Set(seed._g.map(norm));
   const cand = [];
   S.tracks.forEach((t, i) => {
-    if (recent.has(i)) return;
+    if (recent.has(i) || isDisliked(i)) return;
     const sameArtist = t._owner === seed._owner;
     const genre = t._g.some(g => sg.has(norm(g)));
     const era = seed.year && t.year && Math.abs(t.year - seed.year) <= 4;
@@ -1225,15 +1227,22 @@ function playlistSubmenu(idxs) {
   return [{ label: 'New playlist…', act: () => newPlaylist(idxs) }, ...(pls.length ? ['-'] : []),
     ...pls.map(p => ({ label: p.name, act: () => addToPlaylist(p.id, idxs) }))];
 }
+// Right after the song that's playing, before what was already queued
+function queueNext(idxs) {
+  P.upNext.unshift(...idxs);
+  toast(idxs.length > 1 ? `${idxs.length} songs play next` : 'Plays next'); refreshQueueView(); syncNext();
+}
 function trackMenu(x, y, idxs) {
   const t = S.tracks[idxs[0]], many = idxs.length > 1;
   const allFav = idxs.every(i => S.fav.has(S.tracks[i].path));
   const cur = many ? 0 : ratingOf(t.path);
   const items = [
     { label: 'Play', act: () => playList(idxs, 0) },
+    { label: 'Play next', act: () => queueNext(idxs) },
     { label: 'Add to queue', act: () => { P.upNext.push(...idxs); toast(many ? `${idxs.length} songs added to the queue` : 'Added to the queue'); refreshQueueView(); syncNext(); } },
     ...(Party.guest ? [partyShareItem(idxs)] : []),
     { label: allFav ? 'Remove from Your Favorites' : 'Add to Your Favorites', act: () => toggleFav(idxs) },
+    { label: idxs.every(isDisliked) ? 'Allow in radio and Auto DJ' : 'Keep out of radio and Auto DJ', act: () => toggleDislike(idxs) },
     { label: 'Add to playlist', sub: playlistSubmenu(idxs) },
     { label: 'Rate', sub: [5, 4, 3, 2, 1].map(n => ({ label: '★'.repeat(n) + '☆'.repeat(5 - n) + (n === cur ? '  ✓' : ''), act: () => setRating(idxs, n) })).concat(['-', { label: 'Clear rating', act: () => setRating(idxs, 0) }]) },
   ];
@@ -1265,7 +1274,8 @@ function albumMenu(x, y, key) {
   const a = S.albumMap.get(key); if (!a) return;
   openMenu(x, y, [
     { label: 'Play', act: () => playAlbum(key) },
-    { label: 'Add to queue', act: () => { P.upNext.push(...a.tracks); toast('Album added to the queue'); } },
+    { label: 'Play next', act: () => queueNext(a.tracks) },
+    { label: 'Add to queue', act: () => { P.upNext.push(...a.tracks); toast('Album added to the queue'); refreshQueueView(); syncNext(); } },
     ...(Party.guest ? [partyShareItem(a.tracks)] : []),
     '-',
     { label: 'Go to artist', act: () => go({ view: 'artist', arg: a.owner || a.artist }) },
@@ -1292,7 +1302,8 @@ function playlistMenu(x, y, id) {
   const idxs = () => pl.tracks.map(p => S.byPath.get(p)).filter(i => i !== undefined);
   openMenu(x, y, [
     { label: 'Play', act: () => playList(idxs(), 0, { view: 'playlist', arg: id }) },
-    { label: 'Add to queue', act: () => { P.upNext.push(...idxs()); toast('Playlist added to the queue'); } },
+    { label: 'Play next', act: () => queueNext(idxs()) },
+    { label: 'Add to queue', act: () => { P.upNext.push(...idxs()); toast('Playlist added to the queue'); refreshQueueView(); syncNext(); } },
     '-',
     { label: 'Edit details…', act: () => editPlaylistDetails(id) },
     ...(pl.smart ? [{ label: 'Edit rule…', act: () => editSmartPlaylist(id) },
@@ -1363,9 +1374,27 @@ async function newPlaylist(idxs = []) {
   S.prefs.playlists.push(pl); savePrefs(); renderSidebar();
   if (idxs.length) toast(`Added to ${name}`); else go({ view: 'playlist', arg: pl.id });
 }
-function addToPlaylist(id, idxs) {
+// Songs that are already in the playlist: 'all' adds them again, 'new' leaves them out, null does nothing
+function askRepeated(name, total, fresh) {
+  return new Promise(res => {
+    const d = dialog(`<h2>Already in the playlist</h2>
+      <p class="sub">${total === 1 ? `This song is already in "${esc(name)}".` : `${total - fresh} of ${total} songs are already in "${esc(name)}".`}</p>
+      <div class="btns"><button class="btn btn-ghost" data-d="all">Add anyway</button><button class="btn btn-green" data-d="${fresh ? 'new' : 'cancel'}">${fresh ? 'Add only the new ones' : 'Skip'}</button></div>`);
+    const done = v => { closeDialog(); res(v); };
+    modalBg.onclick = e => { const b = e.target.closest('[data-d]')?.dataset.d; if (b) done(b === 'cancel' ? null : b); else if (e.target === modalBg) done(null); };
+    modalBg.onkeydown = e => { if (e.key === 'Escape') done(null); };
+    $('.btn-green', d).focus();
+  });
+}
+async function addToPlaylist(id, idxs) {
   const pl = S.prefs.playlists.find(p => p.id === id); if (!pl) return;
   if (pl.smart) { toast(`"${pl.name}" fills itself: edit its rule instead`); return; }
+  const have = new Set(pl.tracks), fresh = idxs.filter(i => !have.has(S.tracks[i].path));
+  if (fresh.length < idxs.length) {
+    const answer = await askRepeated(pl.name, idxs.length, fresh.length);
+    if (!answer) return;
+    if (answer === 'new') idxs = fresh;
+  }
   pl.tracks.push(...idxs.map(i => S.tracks[i].path)); savePrefs();
   toast(idxs.length > 1 ? `${idxs.length} songs added to ${pl.name}` : `Added to ${pl.name}`);
   if (route.view === 'playlist' && route.arg === id) rerender();
@@ -1530,6 +1559,11 @@ function sortedAlbums() {
   }[key] || ((x, y) => cmp(x.title, y.title));
   return [...S.albums].sort((x, y) => by(x, y) * dir);
 }
+addActions({ 'alb-random': () => {
+  const cur = S.tracks[P.current] && albumKeyOf(S.tracks[P.current]), pool = S.albums.filter(a => a.key !== cur);
+  const a = pool[Math.floor(Math.random() * pool.length)]; if (!a) return;
+  go({ view: 'album', arg: a.key }); playAlbum(a.key);
+} });
 addActions({ 'alb-dir': () => { S.prefs.albumSortDir = -(S.prefs.albumSortDir || 1); savePrefs(); rerender(); } });
 view.addEventListener('change', e => {
   if (e.target.id === 'alb-sort') { S.prefs.albumSort = e.target.value; S.prefs.albumSortDir = 1; savePrefs(); rerender(); }
@@ -1705,7 +1739,23 @@ function syncFavButton() {
   setIcon(b, on ? 'heartFill' : 'heart');
   b.classList.toggle('on', on);
   b.title = on ? 'Remove from Your Favorites' : 'Add to Your Favorites';
+  const no = !!t && isDisliked(P.current), d = $('#b-dislike');
+  d.classList.toggle('on', no);
+  d.title = no ? 'Allow in radio and Auto DJ' : 'Keep out of radio and Auto DJ';
 }
+/* Songs you don't like: they still play from albums and playlists, never from radio or Auto DJ */
+const isDisliked = i => !!S.prefs.disliked?.[S.tracks[i]?.path];
+function toggleDislike(idxs) {
+  const D = S.prefs.disliked || (S.prefs.disliked = {}), all = idxs.every(isDisliked);
+  for (const i of idxs) { if (all) delete D[S.tracks[i].path]; else D[S.tracks[i].path] = 1; }
+  savePrefs(); syncFavButton(); syncNext();
+  toast(all ? 'Back in radio and Auto DJ' : "Won't play in radio or Auto DJ");
+}
+$('#b-dislike').onclick = () => {
+  if (!S.tracks[P.current]) return;
+  toggleDislike([P.current]);
+  if (isDisliked(P.current) && P.autoDJ) next();   // the radio brought it: on to the next one
+};
 function toggleFav(idxs) {
   const paths = idxs.map(i => S.tracks[i]?.path).filter(Boolean);
   if (!paths.length) return;

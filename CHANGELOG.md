@@ -7,6 +7,10 @@ What changed in each version of Wax, as you'd notice it in the app.
 - **Settings in categories**: General, Library, Playback, Sound, Lyrics and images, Shortcuts, Accounts and About, with a search box that looks in all of them
 - **Shorter right-click menus**: songs, albums, playlists and the app menu group their actions (Go to, Tags, Lyrics, File…); nothing was removed
 - **Large lyrics**: a button in the lyrics panel makes them fill the main area, over the blurred cover, and back to the side. Wax remembers which one you use
+- **Play next** (right-click a song, album, playlist or folder): right after what's playing, before the queue
+- **Songs already in a playlist**: Wax tells you and lets you skip them or add them anyway
+- **Keep a song out of radio and Auto DJ**: the button next to the heart, or right-click. It still plays from its album and your playlists; search `is:disliked` to see them
+- **Random album** in Albums
 - **Albums and playlists** have their cover, blurred, behind the whole page
 - **A new logo**: a drop of green wax with a record's grooves pressed in
 - **A full tag editor**, like Mp3tag: every field (composer, comment, label, ISRC, BPM, credits, sorting…), the files' own extra fields, the embedded cover (replace or remove), the format and quality of each file, and a table to edit each song on its own. Several songs at once keep each one's value where they differ. Actions: number the tracks, replace text (also with regular expressions), fix capitalization, tags from file names, **rename files from their tags**, MusicBrainz

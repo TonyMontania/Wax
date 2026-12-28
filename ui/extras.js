@@ -438,6 +438,7 @@ view.addEventListener('contextmenu', e => {
   const path = f.dataset.folderRow;
   openMenu(e.clientX, e.clientY, [
     { label: 'Play', act: () => playList(underFolder(path), 0, { view: 'folders', arg: path }) },
+    { label: 'Play next', act: () => queueNext(underFolder(path)) },
     { label: 'Add to queue', act: () => { P.upNext.push(...underFolder(path)); toast('Folder added to the queue'); syncNext(); } },
     { label: 'Add to playlist', sub: playlistSubmenu(underFolder(path)) },
     '-',
@@ -504,6 +505,7 @@ async function recycle(paths, keep = new Map()) {
   pr.favorites = [...new Set((pr.favorites || []).map(fix))]; S.fav = new Set(pr.favorites);
   for (const [k, v] of Object.entries(pr.plays)) if (keep.has(k)) { pr.plays[keep.get(k)] = (pr.plays[keep.get(k)] || 0) + v; delete pr.plays[k]; }
   for (const [k, v] of Object.entries(pr.ratings || {})) if (keep.has(k)) { pr.ratings[keep.get(k)] ??= v; delete pr.ratings[k]; }
+  for (const k of Object.keys(pr.disliked || {})) if (keep.has(k)) { pr.disliked[keep.get(k)] = 1; delete pr.disliked[k]; }
   savePrefs();
   await rescan({ quiet: true });
   toast(errors.length ? `${errors.length} couldn't be removed: ${errors[0]}` : plural(paths.length - errors.length, 'file moved to the Recycle Bin', 'files moved to the Recycle Bin'), 4000);
@@ -709,6 +711,7 @@ function folderMenu(x, y, id) {
   const f = (S.prefs.plFolders || []).find(x => x.id === id); if (!f) return;
   openMenu(x, y, [
     { label: 'Play', act: () => playList(folderTracks(id), 0, { view: 'playlist' }), disabled: !folderTracks(id).length },
+    { label: 'Play next', act: () => queueNext(folderTracks(id)) },
     { label: 'Add to queue', act: () => { P.upNext.push(...folderTracks(id)); toast('Folder added to the queue'); syncNext(); } },
     '-',
     { label: 'Rename', act: async () => { const n = await modal({ title: 'Rename folder', value: f.name, ok: 'Save' }); if (n) { f.name = n; savePrefs(); renderSidebar(); } } },

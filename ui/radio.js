@@ -24,7 +24,7 @@ function songIndex() {
 function localSimilar(seed, exclude) {
   const sg = new Set(seed._g.map(norm)), out = [];
   S.tracks.forEach((t, i) => {
-    if (exclude.has(i)) return;
+    if (exclude.has(i) || isDisliked(i)) return;
     const sameArtist = t._owner === seed._owner;
     const genre = t._g.some(g => sg.has(norm(g)));
     const era = seed.year && t.year && Math.abs(t.year - seed.year) <= 5;
@@ -40,7 +40,7 @@ async function songRadio(i) {
   const used = new Set([i]), picks = [];
   const perArtist = new Map();
   const take = j => {
-    if (j === undefined || used.has(j)) return false;
+    if (j === undefined || used.has(j) || isDisliked(j)) return false;
     const o = S.tracks[j]._owner, n = perArtist.get(o) || 0;
     if (n >= (o === seed._owner ? 6 : 4)) return false;
     used.add(j); perArtist.set(o, n + 1); picks.push(j); return true;
@@ -59,7 +59,7 @@ async function songRadio(i) {
     for (const a of arr(artists?.similarartists?.artist)) {
       const ar = S.artistMap.get(ownerOf(a.name)); if (!ar) continue;
       const R = S.prefs.ratings || {}, PL = S.prefs.plays || {};
-      byArtist.push(ar.tracks.filter(j => !used.has(j)).map(j => [(R[S.tracks[j].path] || 0) + Math.log1p(PL[S.tracks[j].path] || 0) + Math.random() * 2, j]).sort((x, y) => y[0] - x[0]).map(x => x[1]));
+      byArtist.push(ar.tracks.filter(j => !used.has(j) && !isDisliked(j)).map(j => [(R[S.tracks[j].path] || 0) + Math.log1p(PL[S.tracks[j].path] || 0) + Math.random() * 2, j]).sort((x, y) => y[0] - x[0]).map(x => x[1]));
     }
     // A few from each similar artist in turn, so no artist takes over
     for (let round = 0; round < 3; round++) for (const list of byArtist) { const j = list.find(k => !used.has(k)); if (take(j)) fromLastfm++; }

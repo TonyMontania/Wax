@@ -161,6 +161,7 @@ async function runMoves(moves) {
     for (const pl of pr.playlists) pl.tracks = pl.tracks.map(fix);
     pr.favorites = (pr.favorites || []).map(fix); S.fav = new Set(pr.favorites);
     pr.ratings = Object.fromEntries(Object.entries(pr.ratings || {}).map(([k, v]) => [fix(k), v]));
+    pr.disliked = Object.fromEntries(Object.entries(pr.disliked || {}).map(([k, v]) => [fix(k), v]));
     pr.plays = Object.fromEntries(Object.entries(pr.plays).map(([k, v]) => [fix(k), v]));
     pr.pendingEmbeds = Object.fromEntries(Object.entries(pr.pendingEmbeds || {}).map(([k, v]) => [fix(k), v]));
     if (pr.last) pr.last = fix(pr.last);
