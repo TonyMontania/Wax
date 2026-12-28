@@ -599,7 +599,8 @@ pub(crate) fn serve_file(req: Request, path: &Path) {
         }
         _ => Response::new(StatusCode(200), base.to_vec(), Box::new(f) as Box<dyn Read + Send>, Some(len as usize), None),
     };
-    let _ = req.respond(resp);
+    // Always say how long it is: without that, a player can't jump inside a FLAC with no seek table
+    let _ = req.respond(resp.with_chunked_threshold(usize::MAX));
 }
 
 #[derive(PartialEq, Debug)]

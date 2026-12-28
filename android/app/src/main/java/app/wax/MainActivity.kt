@@ -20,6 +20,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
@@ -93,6 +94,7 @@ class MainActivity : Activity(), Player.Listener {
         // Connecting to the service is what keeps the music playing with the app closed
         controller = MediaController.Builder(this, SessionToken(this, ComponentName(this, PlayerService::class.java))).buildAsync()
         refresh()
+        tell()
         main.post(clock)
     }
 
@@ -146,7 +148,9 @@ class MainActivity : Activity(), Player.Listener {
 
     private fun state(): JSONObject {
         val p = player
-        return JSONObject().put("id", p.currentMediaItem?.mediaId ?: JSONObject.NULL).put("index", p.currentMediaItemIndex)
+        fun idAt(i: Int): Any = if (i == C.INDEX_UNSET) JSONObject.NULL else p.getMediaItemAt(i).mediaId
+        return JSONObject().put("n", order).put("next", idAt(p.nextMediaItemIndex)).put("prev", idAt(p.previousMediaItemIndex))
+            .put("id", p.currentMediaItem?.mediaId ?: JSONObject.NULL).put("index", p.currentMediaItemIndex)
             .put("playing", p.playWhenReady && p.playbackState != Player.STATE_ENDED && p.playerError == null)
             .put("loading", p.playbackState == Player.STATE_BUFFERING).put("error", p.playerError != null)
             .put("pos", p.currentPosition / 1000.0).put("dur", if (p.duration > 0) p.duration / 1000.0 else 0.0)
@@ -154,7 +158,14 @@ class MainActivity : Activity(), Player.Listener {
             .put("metadata", p.currentMediaItem?.mediaMetadata?.let { JSONObject().put("t", it.title).put("a", it.artist) } ?: JSONObject.NULL)
     }
 
-    override fun onEvents(p: Player, events: Player.Events) { say("player", state()) }
+    /** The last order of the page that the player has carried out: what it said before that is old news */
+    private var order = 0.0
+    private val telling = Runnable { say("player", state()) }
+
+    /** A change of song comes as several events in a row: told once */
+    private fun tell() { main.removeCallbacks(telling); main.post(telling) }
+
+    override fun onEvents(p: Player, events: Player.Events) = tell()
 
     private val clock = object : Runnable {
         override fun run() {
@@ -193,7 +204,7 @@ class MainActivity : Activity(), Player.Listener {
         @JavascriptInterface fun drawn() { drawn = true }
         @JavascriptInterface fun state() { main.post { say("player", state()) } }
 
-        @JavascriptInterface fun play(songs: String, index: Int, shuffle: Boolean) {
+        @JavascriptInterface fun play(songs: String, index: Int, shuffle: Boolean, n: Double) {
             orders.execute {
                 val items = items(songs)
                 main.post {
@@ -201,6 +212,8 @@ class MainActivity : Activity(), Player.Listener {
                     player.setMediaItems(items, index, 0)
                     player.prepare()
                     player.play()
+                    order = n
+                    tell()
                 }
             }
         }
@@ -216,10 +229,10 @@ class MainActivity : Activity(), Player.Listener {
             }
         }
 
-        @JavascriptInterface fun control(what: String, value: Double) {
+        @JavascriptInterface fun control(what: String, value: Double, n: Double) {
             main.post {
                 when (what) {
-                    "toggle" -> if (player.playWhenReady && player.playerError == null && player.playbackState != Player.STATE_ENDED) player.pause() else {
+                    "toggle" -> if (value == 0.0) player.pause() else {
                         if (player.playbackState == Player.STATE_IDLE) player.prepare()
                         if (player.playbackState == Player.STATE_ENDED) player.seekToDefaultPosition()
                         player.play()
@@ -235,6 +248,8 @@ class MainActivity : Activity(), Player.Listener {
                     }
                     "jump" -> { player.seekTo(value.toInt(), 0); player.play() }
                 }
+                order = n
+                tell()
             }
         }
 

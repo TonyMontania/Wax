@@ -50,7 +50,9 @@ object WaxPlayer {
         }
         if (from is File) return@Factory spec.withUri(Uri.fromFile(from))
         val path = from as String
-        spec.withUri(Uri.parse("http://${Wax.find()}$path")).withRequestHeaders(Wax.headers(path))
+        // Asked for as a range even from the start, the answer always says how long the file is: jumping needs it
+        val range = if (spec.position == 0L && spec.length == C.LENGTH_UNSET.toLong()) mapOf("Range" to "bytes=0-") else emptyMap()
+        spec.withUri(Uri.parse("http://${Wax.find()}$path")).withRequestHeaders(Wax.headers(path) + range)
     }
 
     val bitmaps = CacheBitmapLoader(DataSourceBitmapLoader(MoreExecutors.listeningDecorator(Executors.newSingleThreadExecutor()), sources))
@@ -73,7 +75,10 @@ object WaxPlayer {
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
-            .apply { addListener(Rescue(this)) }
+            .apply {
+                addListener(Rescue(this))
+                preloadConfiguration = ExoPlayer.PreloadConfiguration(10_000_000)   // the start of the next song, so it changes at once
+            }
     }
 
     /** A format this phone can't play is asked for again as MP3; if that fails too, the next song */
