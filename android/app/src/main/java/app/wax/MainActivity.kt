@@ -217,7 +217,7 @@ class MainActivity : Activity(), Player.Listener {
         @JavascriptInterface fun forget() { Wax.forget() }
         @JavascriptInterface fun refresh() = this@MainActivity.refresh()
         @JavascriptInterface fun drawn() { drawn = true }
-        @JavascriptInterface fun state() { main.post { say("player", state()) } }
+        @JavascriptInterface fun state() = this@MainActivity.tell()
 
         @JavascriptInterface fun play(songs: String, index: Int, shuffle: Boolean, n: Double) {
             orders.execute {
@@ -323,7 +323,7 @@ class MainActivity : Activity(), Player.Listener {
                 path.startsWith("/cover/") -> answer("image/jpeg", keep = true) { Images.get(id.toInt(), key, if (u.getQueryParameter("s") == "640") "640" else "300").inputStream() }
                 path.startsWith("/blur/") -> answer("image/png", keep = true) { Images.blur(id.toInt(), key) }
                 path.startsWith("/about/") -> answer("application/json") { Images.get(id.toInt(), key, "about").inputStream() }
-                path.startsWith("/lyrics/") -> answer("application/json") { ByteArrayInputStream(Downloads.lyrics(id)) }
+                path.startsWith("/lyrics/") -> answer("application/json") { ByteArrayInputStream(Downloads.lyrics(id, u.query)) }
                 else -> answer("text/plain") { throw IOException() }
             }
         }

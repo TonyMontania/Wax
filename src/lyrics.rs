@@ -41,6 +41,17 @@ struct LrcLibTrack {
     synced_lyrics: Option<String>,
 }
 
+impl Lyrics {
+    pub fn text(&self) -> Option<&str> {
+        self.synced.as_deref().or(self.plain.as_deref())
+    }
+
+    /// Just downloaded: the moment to save them, if the user wants that done automatically
+    pub fn fresh(&self) -> bool {
+        self.fresh
+    }
+}
+
 fn non_empty(s: Option<String>) -> Option<String> {
     s.filter(|v| !v.trim().is_empty())
 }
@@ -104,7 +115,18 @@ fn local_lyrics(path: &Path) -> Option<Lyrics> {
         return Some(lyrics_from_text(s, "Local .lrc file"));
     }
     let file = Probe::open(path).map(|p| p.options(ParseOptions::new().read_cover_art(false))).and_then(|p| p.read()).ok()?;
-    file.tags().iter().find_map(|t| non_empty(t.get_string(&ItemKey::Lyrics).map(str::to_string))).map(|s| lyrics_from_text(s, "File tags"))
+    let texts: Vec<&str> = file.tags().iter().flat_map(|t| t.items()).filter(|i| is_lyrics(i.key())).filter_map(|i| i.value().text()).filter(|s| !s.trim().is_empty()).collect();
+    let best = texts.iter().find(|s| is_synced(s)).or(texts.first())?;
+    Some(lyrics_from_text(best.to_string(), "File tags"))
+}
+
+/// The usual tag, or the names other programs use: UNSYNCEDLYRICS, "unsynced lyrics", SYNCEDLYRICS
+fn is_lyrics(key: &ItemKey) -> bool {
+    match key {
+        ItemKey::Lyrics => true,
+        ItemKey::Unknown(k) => matches!(k.to_lowercase().replace([' ', '_', '-'], "").as_str(), "lyrics" | "unsyncedlyrics" | "syncedlyrics"),
+        _ => false,
+    }
 }
 
 fn lrclib(title: &str, artist: &str, album: &str, duration: f64) -> Result<Option<LrcLibTrack>, String> {
@@ -204,14 +226,18 @@ fn embed_lyrics(path: &Path, text: &str) -> Result<(), String> {
     })
 }
 
+/// The song's own .lrc is rewritten where it is (next to it or in Lyrics/)
+pub fn write_lrc(path: &Path, text: &str) -> Result<(), String> {
+    let target = sidecars(path).into_iter().find(|f| f.extension().is_some_and(|e| e.eq_ignore_ascii_case("lrc"))).unwrap_or_else(|| lrc_target(path));
+    fs::write(target, text).map_err(|e| format!("Couldn't write the .lrc: {e}"))
+}
+
 #[tauri::command]
 pub async fn save_lyrics(path: String, text: String, lrc: bool, embed: bool) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let p = Path::new(&path);
         if lrc {
-            // The song's own .lrc is rewritten where it is (next to it or in Lyrics/)
-            let target = sidecars(p).into_iter().find(|f| f.extension().is_some_and(|e| e.eq_ignore_ascii_case("lrc"))).unwrap_or_else(|| lrc_target(p));
-            fs::write(target, &text).map_err(|e| format!("Couldn't write the .lrc: {e}"))?;
+            write_lrc(p, &text)?;
         }
         if embed {
             embed_lyrics(p, &text)?;
@@ -225,6 +251,14 @@ pub async fn save_lyrics(path: String, text: String, lrc: bool, embed: bool) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lyrics_tags() {
+        for k in ["unsynced lyrics", "UNSYNCEDLYRICS", "SYNCED_LYRICS"] {
+            assert!(is_lyrics(&ItemKey::Unknown(k.into())), "{k}");
+        }
+        assert!(is_lyrics(&ItemKey::Lyrics) && !is_lyrics(&ItemKey::Lyricist) && !is_lyrics(&ItemKey::Unknown("LYRICS URL".into())));
+    }
 
     /// An album keeping its lyrics in a "Lyrics" subfolder, and a single with its .lrc next to it
     #[test]

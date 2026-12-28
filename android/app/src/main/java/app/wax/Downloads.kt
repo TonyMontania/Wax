@@ -30,11 +30,13 @@ object Downloads {
     private val lyricsDir by lazy { File(Wax.app.filesDir, "lyrics").apply { mkdirs() } }
 
     /** A song's lyrics from the computer (its files, or LRCLIB). Those of downloaded songs stay on the phone. */
-    fun lyrics(id: String): ByteArray {
+    fun lyrics(id: String, query: String? = null): ByteArray {
         val f = File(lyricsDir, "$id.json")
-        if (f.exists()) return f.readBytes()
-        val data = Wax.get("/api/lyrics/$id")
-        if (file(id) != null && JSONObject(data.decodeToString()).optJSONObject("lyrics")?.optBoolean("found") == true) f.writeBytes(data)
+        if (query == null && f.exists()) return f.readBytes()
+        val data = Wax.get("/api/lyrics/$id" + if (query == null) "" else "?$query")
+        val l = JSONObject(data.decodeToString()).optJSONObject("lyrics")
+        // Just downloaded ones are kept the next time: `fresh` makes the page save them, once
+        if (file(id) != null && l?.optBoolean("found") == true && !l.optBoolean("fresh")) f.writeBytes(data)
         return data
     }
 

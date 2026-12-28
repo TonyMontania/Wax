@@ -11,7 +11,7 @@ use std::fs;
 use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -81,6 +81,11 @@ pub struct PhoneLibrary {
     /// Look for lyrics on LRCLIB too (the interface's setting)
     #[serde(rename = "lyricsOnline")]
     lyrics_online: bool,
+    /// Lyrics just downloaded are saved as .lrc / into the file (the interface's settings)
+    #[serde(rename = "saveLrc")]
+    save_lrc: bool,
+    #[serde(rename = "embedLyrics")]
+    embed_lyrics: bool,
     /// The language of album descriptions, or empty not to look for them; and the Last.fm key, if any
     about: String,
     lastfm: String,
@@ -91,6 +96,8 @@ struct Library {
     about: String,
     lastfm: String,
     lyrics_online: bool,
+    save_lrc: bool,
+    embed_lyrics: bool,
     version: String,
     json: String,
     songs: HashMap<String, PhoneSong>,
@@ -132,7 +139,17 @@ impl Library {
             use sha2::{Digest, Sha256};
             hex(&Sha256::digest(body.as_bytes())[..8])
         };
-        Library { about: l.about, lastfm: l.lastfm, lyrics_online: l.lyrics_online, version, json: body, songs: ids.into_iter().zip(l.songs).collect(), albums: l.albums }
+        Library {
+            about: l.about,
+            lastfm: l.lastfm,
+            lyrics_online: l.lyrics_online,
+            save_lrc: l.save_lrc,
+            embed_lyrics: l.embed_lyrics,
+            version,
+            json: body,
+            songs: ids.into_iter().zip(l.songs).collect(),
+            albums: l.albums,
+        }
     }
 }
 
@@ -155,6 +172,7 @@ struct Running {
 }
 
 static RUNNING: Mutex<Option<Running>> = Mutex::new(None);
+static APP: OnceLock<AppHandle> = OnceLock::new();
 
 #[derive(Serialize)]
 pub struct PhoneInfo {
@@ -173,6 +191,7 @@ fn info(port: u16, key: &str) -> PhoneInfo {
 #[tauri::command]
 pub fn phone_start(app: AppHandle, key: String, away: bool) -> Result<PhoneInfo, String> {
     phone_stop();
+    let _ = APP.set(app.clone());
     let info = start(key, away)?;
     if away {
         let g = RUNNING.lock().unwrap();
@@ -375,14 +394,29 @@ fn handle(req: Request, sh: &Shared) {
         }
         p if p.starts_with("/api/lyrics/") => {
             let Some(s) = song(&p[12..]) else { return reply_json(req, 404, &json!({ "error": "gone" })) };
-            let (album, online) = {
+            let (album, online, save_lrc, embed) = {
                 let lib = sh.lib.lock().unwrap();
-                (lib.albums.get(s.album).map(|a| a.title.clone()).unwrap_or_default(), lib.lyrics_online)
+                (lib.albums.get(s.album).map(|a| a.title.clone()).unwrap_or_default(), lib.lyrics_online, lib.save_lrc, lib.embed_lyrics)
             };
             // Inside a CUE sheet the file is the whole album: its lyrics aren't this song's
-            let file = if s.start_ms > 0 || s.end_ms > 0 { Path::new("") } else { Path::new(&s.path) };
-            let lyrics = crate::lyrics::find_lyrics(file, &s.title, &s.artist, &album, s.duration, online, false);
-            reply_json(req, 200, &json!({ "lyrics": lyrics }))
+            let own = s.start_ms == 0 && s.end_ms == 0;
+            let file = Path::new(if own { s.path.as_str() } else { "" });
+            let again = arg("again") == "1";
+            let lyrics = crate::lyrics::find_lyrics(file, &s.title, &s.artist, &album, s.duration, online || again, again);
+            let text = lyrics.text().filter(|_| own);
+            let done = match (arg("save"), text) {
+                ("", Some(t)) if lyrics.fresh() && save_lrc => crate::lyrics::write_lrc(file, t),
+                ("", _) => Ok(()),
+                ("lrc", Some(t)) => crate::lyrics::write_lrc(file, t),
+                // The interface does it: it knows if this computer is playing the song now
+                ("embed", Some(t)) => APP.get().ok_or("closed".to_string()).and_then(|a| a.emit("phone-embed", json!({ "path": s.path, "text": t })).map_err(|e| e.to_string())),
+                _ => Err("nothing to save".into()),
+            };
+            match done {
+                Err(e) if !arg("save").is_empty() => reply_json(req, 500, &json!({ "error": e })),
+                // Written into the file only when the phone finishes playing it: it says when
+                _ => reply_json(req, 200, &json!({ "lyrics": lyrics, "own": own, "embed": embed && own && lyrics.fresh() && text.is_some() })),
+            }
         }
         _ => reply_json(req, 404, &json!({ "error": "unknown" })),
     }
@@ -499,6 +533,13 @@ mod tests {
         assert_eq!(send(&format!("/api/file/{id}"), &key, now_ms(), "6", None), (200, "0123456789".into()));
         assert_eq!(send(&format!("/api/file/{id}"), &key, now_ms(), "7", Some("bytes=4-")), (206, "456789".into()));
         assert_eq!(send("/api/file/..%2f..%2fx", &key, now_ms(), "8", None).0, 404);
+        // The song's own lyrics, and saving them as .lrc next to it (only when asked)
+        fs::write(dir.join("song.txt"), "[00:01.00]Hello").unwrap();
+        let (_, l) = send(&format!("/api/lyrics/{id}"), &key, now_ms(), "l1", None);
+        assert!(l.contains("Hello") && !dir.join("song.lrc").exists());
+        assert_eq!(send(&format!("/api/lyrics/{id}?save=lrc"), &key, now_ms(), "l2", None).0, 200);
+        assert_eq!(fs::read_to_string(dir.join("song.lrc")).unwrap(), "[00:01.00]Hello");
+        assert_eq!(send(&format!("/api/lyrics/{id}?save=x"), &key, now_ms(), "l3", None).0, 500);
         // The page of the QR code is open, and doesn't have the key
         let page = agent.get(format!("{base}/")).call().unwrap().into_body().read_to_string().unwrap();
         assert!(page.contains("wax://pair") && !page.contains(&i.key));

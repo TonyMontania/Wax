@@ -26,7 +26,7 @@ function phoneStop() {
 // The library, playlists and favorites, when they changed
 function phonePush() {
   if (!S.tracks.length) return;   // still loading: the phone keeps the library it has
-  const pls = S.prefs.playlists, sig = [S.tracks, pls.map(p => `${p.name}|${p.tracks.join('|')}`).join('\n'), (S.prefs.favorites || []).join('|'), S.prefs.lyricsOnline !== false, S.prefs.lfInfo !== false, S.prefs.lastfmKey, isSpanish(), S.prefs.enNames && EN.map.size];
+  const pls = S.prefs.playlists, sig = [S.tracks, pls.map(p => `${p.name}|${p.tracks.join('|')}`).join('\n'), (S.prefs.favorites || []).join('|'), S.prefs.lyricsOnline !== false, !!S.prefs.saveLrc, !!S.prefs.embedLyrics, S.prefs.lfInfo !== false, S.prefs.lastfmKey, isSpanish(), S.prefs.enNames && EN.map.size];
   if (Phone.sig && sig.every((x, i) => x === Phone.sig[i])) return;
   Phone.sig = sig;
   const at = new Map(S.albums.map((a, i) => [a.key, i])), idxs = paths => paths.map(p => S.byPath.get(p)).filter(i => i !== undefined);
@@ -37,7 +37,7 @@ function phonePush() {
       path: realPath(S.tracks[a.tracks[0]]), cover: coverName(a), shared: a.shared ? a.title : null })),
     playlists: pls.map(p => ({ name: p.name, songs: idxs(p.tracks) })),
     favorites: idxs(S.prefs.favorites || []),
-    lyricsOnline: S.prefs.lyricsOnline !== false,
+    lyricsOnline: S.prefs.lyricsOnline !== false, saveLrc: !!S.prefs.saveLrc, embedLyrics: !!S.prefs.embedLyrics,
     about: S.prefs.lfInfo !== false ? (isSpanish() ? 'es' : 'en') : '', lastfm: S.prefs.lastfmKey || '',
   } }).catch(e => console.warn('phone library', e));
 }
@@ -60,6 +60,12 @@ function phoneDialog() {
     }
   };
 }
+
+// "Embed" on the phone
+TAURI.event.listen('phone-embed', e => {
+  const t = S.tracks[S.byPath.get(e.payload.path)];
+  if (t) saveLyrics(t, e.payload.text, ['embed'], true);
+});
 
 // How being reachable from outside went
 TAURI.event.listen('phone', e => { Phone.net = e.payload; rerenderSettings(); });
