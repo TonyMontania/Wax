@@ -27,6 +27,7 @@ mod discover;
 mod itunes;
 mod library;
 mod lyrics;
+mod names;
 mod online;
 mod opus;
 mod party;
@@ -397,6 +398,7 @@ fn main() {
             player::stop_loudness_scan,
             player::media_update,
             albuminfo::album_search,
+            albuminfo::album_about,
             albuminfo::album_release,
             albuminfo::set_discogs_token,
             online::scrobble,
@@ -432,6 +434,7 @@ fn main() {
             remote::remote_start,
             remote::remote_stop,
             remote::remote_update,
+            names::english_names,
             phone::phone_start,
             phone::phone_stop,
             phone::phone_library,

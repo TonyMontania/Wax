@@ -10,8 +10,11 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.WindowInsets
+import android.view.ViewTreeObserver
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -26,9 +29,8 @@ import com.google.common.util.concurrent.MoreExecutors
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
-import java.io.File
 import java.io.IOException
-import java.security.MessageDigest
+import java.io.InputStream
 import java.util.concurrent.Executors
 
 private const val HOME = "https://wax.invalid"
@@ -38,7 +40,10 @@ class MainActivity : Activity(), Player.Listener {
     private lateinit var web: WebView
     private var controller: ListenableFuture<MediaController>? = null
     private val main = Handler(Looper.getMainLooper())
-    private val work = Executors.newFixedThreadPool(3)
+    private val work = Executors.newCachedThreadPool()
+    /** What the page asks of the player, in order and without making the page wait */
+    private val orders = Executors.newSingleThreadExecutor()
+    @Volatile private var drawn = false
     private val player get() = WaxPlayer.exo
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -64,6 +69,15 @@ class MainActivity : Activity(), Player.Listener {
             } else v.onApplyWindowInsets(i)
         }
         setContentView(root)
+        // Android's own start screen stays until there's something to see
+        val since = SystemClock.elapsedRealtime()
+        root.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                val ready = drawn || SystemClock.elapsedRealtime() - since > 3000
+                if (ready) root.viewTreeObserver.removeOnPreDrawListener(this) else root.postInvalidateDelayed(30)
+                return ready
+            }
+        })
         player.addListener(this)
         web.loadUrl("$HOME/index.html")
         pairFrom(intent)
@@ -92,6 +106,7 @@ class MainActivity : Activity(), Player.Listener {
         player.removeListener(this)
         web.destroy()
         work.shutdown()
+        orders.shutdown()
         super.onDestroy()
     }
 
@@ -116,8 +131,11 @@ class MainActivity : Activity(), Player.Listener {
         if (!Wax.paired) return
         work.execute {
             try {
-                if (Wax.refresh()) say("library", true)
+                val changed = Wax.refresh()
+                if (changed) say("library", true)
                 say("online", true)
+                if (changed || !covers) Images.syncAll()
+                covers = true
             } catch (_: Exception) {
                 say("online", false)
             }
@@ -143,13 +161,14 @@ class MainActivity : Activity(), Player.Listener {
             if (player.isPlaying) say("player", state())
             if (Downloads.waiting.isNotEmpty() || busy) {
                 busy = Downloads.waiting.isNotEmpty()
-                say("downloads", Downloads.state())
+                say("downloads", Downloads.state(all = false))
             }
             if (++ticks % 30 == 0) refresh()   // is the computer still there?
             main.postDelayed(this, 1000)
         }
     }
     private var busy = false
+    @Volatile private var covers = false
     private var ticks = 0
 
     /** Called from the page, on a thread of the WebView */
@@ -165,29 +184,35 @@ class MainActivity : Activity(), Player.Listener {
             work.execute {
                 val ok = Wax.pair(host, key)
                 say("paired", ok)
+                if (ok) Images.syncAll()
             }
         }
 
         @JavascriptInterface fun forget() { Wax.forget() }
         @JavascriptInterface fun refresh() = this@MainActivity.refresh()
+        @JavascriptInterface fun drawn() { drawn = true }
         @JavascriptInterface fun state() { main.post { say("player", state()) } }
 
         @JavascriptInterface fun play(songs: String, index: Int, shuffle: Boolean) {
-            val items = items(songs)
-            main.post {
-                player.shuffleModeEnabled = shuffle
-                player.setMediaItems(items, if (index >= 0) index else items.indices.random(), 0)
-                player.prepare()
-                player.play()
+            orders.execute {
+                val items = items(songs)
+                main.post {
+                    player.shuffleModeEnabled = shuffle
+                    player.setMediaItems(items, index, 0)
+                    player.prepare()
+                    player.play()
+                }
             }
         }
 
         /** Right after the song playing, or at the end */
         @JavascriptInterface fun add(songs: String, next: Boolean) {
-            val items = items(songs)
-            main.post {
-                if (next && player.mediaItemCount > 0) player.addMediaItems(player.currentMediaItemIndex + 1, items) else player.addMediaItems(items)
-                if (player.playbackState == Player.STATE_IDLE) player.prepare()
+            orders.execute {
+                val items = items(songs)
+                main.post {
+                    if (next && player.mediaItemCount > 0) player.addMediaItems(player.currentMediaItemIndex + 1, items) else player.addMediaItems(items)
+                    if (player.playbackState == Player.STATE_IDLE) player.prepare()
+                }
             }
         }
 
@@ -258,34 +283,28 @@ class MainActivity : Activity(), Player.Listener {
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
             val u = request.url
             val path = u.path.orEmpty()
-            return try {
-                when {
-                    !u.toString().startsWith("$HOME/") -> missing()
-                    path == "/library.json" -> WebResourceResponse("application/json", "utf-8", Wax.libraryFile.inputStream())
-                    path.startsWith("/cover/") -> WebResourceResponse("image/jpeg", null, cover(path.substring(7).toInt(), u.getQueryParameter("k").orEmpty()).inputStream())
-                    path.startsWith("/lyrics/") -> WebResourceResponse("application/json", "utf-8", ByteArrayInputStream(Downloads.lyrics(path.substring(8))))
-                    path == "/index.html" -> WebResourceResponse("text/html", "utf-8", assets.open("index.html"))
-                    path == "/logo.png" -> WebResourceResponse("image/png", null, assets.open("logo.png"))
-                    else -> missing()
-                }
-            } catch (_: Exception) {
-                missing()
+            val key = u.getQueryParameter("k").orEmpty()
+            val id = path.substringAfterLast('/')
+            return when {
+                !u.toString().startsWith("$HOME/") -> answer("text/plain") { throw IOException() }
+                path == "/index.html" -> answer("text/html") { assets.open("index.html") }
+                path == "/logo.png" -> answer("image/png") { assets.open("logo.png") }
+                path == "/library.json" -> answer("application/json") { Wax.libraryFile.inputStream() }
+                path.startsWith("/cover/") -> answer("image/jpeg", keep = true) { Images.get(id.toInt(), key, if (u.getQueryParameter("s") == "640") "640" else "300").inputStream() }
+                path.startsWith("/blur/") -> answer("image/png", keep = true) { Images.blur(id.toInt(), key) }
+                path.startsWith("/about/") -> answer("application/json") { Images.get(id.toInt(), key, "about").inputStream() }
+                path.startsWith("/lyrics/") -> answer("application/json") { ByteArrayInputStream(Downloads.lyrics(id)) }
+                else -> answer("text/plain") { throw IOException() }
             }
         }
 
-        private fun missing() = WebResourceResponse("text/plain", "utf-8", 404, "Not found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
-    }
+        private fun answer(type: String, keep: Boolean = false, open: () -> InputStream) =
+            WebResourceResponse(type, if (type.startsWith("image")) null else "utf-8", 200, "OK", mapOf("Cache-Control" to if (keep) "max-age=86400" else "no-store"), Later(open))
 
-    /** A cover, kept on the phone by the album's name (its number changes with the library) */
-    private fun cover(album: Int, name: String): File {
-        val f = File(File(cacheDir, "covers").apply { mkdirs() }, hex(MessageDigest.getInstance("SHA-1").digest(name.toByteArray())) + ".jpg")
-        if (!f.exists()) {
-            val data = Wax.get("/api/cover/$album?s=300")
-            if (data.isEmpty()) throw IOException()
-            val tmp = File.createTempFile("cover", null, cacheDir)
-            tmp.writeBytes(data)
-            tmp.renameTo(f)
+        // Android closed the page to free memory: start it again instead of leaving a black screen
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            recreate()
+            return true
         }
-        return f
     }
 }

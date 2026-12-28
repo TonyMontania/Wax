@@ -156,6 +156,8 @@ input { font: inherit; }
   height: 34px; font-size: 11px; letter-spacing: .16em; color: var(--mut); text-transform: uppercase;
   border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg); z-index: 2;
 }
+/* Over a blurred cover: no box of its own, only what scrolls behind it gets blurred */
+.page-bg ~ .tl .th, .page-bg ~ * .tl .th { background: transparent; backdrop-filter: blur(24px); border-color: rgba(255,255,255,.14); }
 .tl .th > span { display: flex; align-items: center; gap: 4px; white-space: nowrap; overflow: hidden; }
 .tl .th [data-sort]:hover { color: #fff; }
 .tl .th .on { color: #fff; }
@@ -568,6 +570,9 @@ code { background: #282828; padding: 1px 6px; border-radius: 3px; font-size: 12p
 .album-about p { color: var(--mut); font-size: 14px; line-height: 1.6; margin-bottom: 8px; }
 .album-about.clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 #album-about .more-toggle { margin-top: 2px; }
+.album-facts { display: flex; flex-wrap: wrap; gap: 6px 26px; margin-top: 12px; font-size: 13px; }
+.album-facts .k { color: var(--mut); margin-right: 8px; }
+.album-facts .lnk:hover { text-decoration: underline; }
 
 /* Folders */
 .crumbs { font-size: 26px; font-weight: 700; margin-bottom: 14px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
@@ -997,7 +1002,7 @@ body.kbd-nav :focus-visible { outline: 2px solid var(--green) !important; outlin
 .ib.b-speed.on { color: var(--green); }
 
 /* Signal path: the quality badge under the song, and its dialog */
-.np-q { display: block; margin-top: 3px; padding: 0 5px; height: 16px; line-height: 15px; border: 1px solid #555; border-radius: 3px; color: var(--mut); font-size: 9.5px; font-weight: 700; letter-spacing: .06em; cursor: pointer; white-space: nowrap; }
+.np-q { display: block; width: fit-content; max-width: 100%; margin-top: 3px; padding: 0 5px; height: 16px; line-height: 15px; border: 1px solid #555; border-radius: 3px; color: var(--mut); font-size: 9.5px; font-weight: 700; letter-spacing: .06em; cursor: pointer; white-space: nowrap; }
 .np-q:hover { color: #fff; border-color: #999; }
 .np-q.hq { color: var(--green); border-color: rgba(29,185,84,.6); }
 .np-q[hidden] { display: none; }

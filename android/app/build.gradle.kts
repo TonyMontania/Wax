@@ -19,6 +19,8 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = true
+            // ./gradlew assembleRelease -Pinspect: lets chrome://inspect see the page
+            isDebuggable = project.hasProperty("inspect")
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             // Installed by hand from the computer; publishing it needs a key of its own

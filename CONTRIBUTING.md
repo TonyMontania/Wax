@@ -55,6 +55,7 @@ Some tests need the network or the real system, and are skipped unless asked for
 | `src/opus.rs` | OPUS for the audio engine |
 | `src/analysis.rs` | Waveform, tempo, key and where the music ends (smart crossfade) |
 | `src/remote.rs`, `src/remote.html` | Phone remote: the page and its server |
+| `src/names.rs` | Official English names of Japanese, Chinese and Korean songs (Apple Music, Deezer) |
 | `src/phone.rs`, `src/phone.html` | The phone app's server: signed requests, library, songs (as they are or as MP3), covers; the page of the QR code |
 | `android/` | The phone app (Kotlin + Media3; its interface is `app/src/main/assets/index.html`). Build it with `./gradlew assembleRelease` |
 | `src/cast.rs` | Playing on Chromecast and DLNA / UPnP devices: finding them, serving the song, controlling them |
@@ -66,7 +67,7 @@ Some tests need the network or the real system, and are skipped unless asked for
 | `src/discord.rs` | Discord status |
 | `src/updater.rs` | Updates from GitHub Releases: download with progress, checked against GitHub's SHA-256, then install |
 | `src/party.rs`, `src/party.html` | Listen Together: the host's server, joining, the web listener page |
-| `ui/` | Interface: `app.js` (state, views, player), `lyrics.js`, `settings.js` (also the equalizer), `files.js` (writing tags, organizer, M3U), `smart.js` (search filters, smart playlists), `radio.js`, `import.js` (iTunes / MusicBee), `sync.js` (device sync), `remote.js`, `phone.js` (the phone app's switch and QR code), `palette.js` (command palette, zoom), `speed.js`, `cast.js`, `signal.js`, `analysis.js`, `extras.js`, `party.js`, `more.js`, `viz.js` (visualizer), `tagger.js`, `i18n.js` (Spanish: add a text to `ES` when you add one to the interface) (tag editor, lyrics sync), `engine.js` (engine bridge), `mini.html`, `osd.html`. Plain scripts sharing one scope, loaded in the order `index.html` lists them; buttons with `data-action` are registered with `addActions({...})` |
+| `ui/` | Interface: `app.js` (state, views, player), `lyrics.js`, `settings.js` (also the equalizer), `files.js` (writing tags, organizer, M3U), `smart.js` (search filters, smart playlists), `radio.js`, `import.js` (iTunes / MusicBee), `sync.js` (device sync), `remote.js`, `phone.js` (the phone app's switch and QR code), `names.js` (English names), `palette.js` (command palette, zoom), `speed.js`, `cast.js`, `signal.js`, `analysis.js`, `extras.js`, `party.js`, `more.js`, `viz.js` (visualizer), `tagger.js`, `i18n.js` (Spanish: add a text to `ES` when you add one to the interface) (tag editor, lyrics sync), `engine.js` (engine bridge), `mini.html`, `osd.html`. Plain scripts sharing one scope, loaded in the order `index.html` lists them; buttons with `data-action` are registered with `addActions({...})` |
 | `tests/fixtures/` | Short test tones for the audio tests |
 | `packaging/` | Files that go into the portable zip |
 | `dev/` | Interface preview and the icon generator (`make_icon.py`) |

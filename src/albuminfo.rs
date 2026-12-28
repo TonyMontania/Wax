@@ -6,7 +6,7 @@ use std::sync::mpsc::channel;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::http;
@@ -81,7 +81,7 @@ fn tidy_genres<I: IntoIterator<Item = String>>(list: I) -> Vec<String> {
     out
 }
 
-fn get_json(url: &str, query: &[(&str, &str)], auth: Option<&str>) -> Result<Value, String> {
+pub(crate) fn get_json(url: &str, query: &[(&str, &str)], auth: Option<&str>) -> Result<Value, String> {
     let mut req = http().get(url);
     for (k, v) in query {
         req = req.query(*k, *v);
@@ -375,6 +375,140 @@ fn dc_release(id: &str, token: &str) -> Result<Detail, String> {
     })
 }
 
+/* ───────────── About an album ───────────── */
+
+/// What an album's page says about it: a text (Last.fm or Wikipedia) and a few facts (Deezer or Apple Music)
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct About {
+    pub text: String,
+    pub source: String,
+    pub url: String,
+    /// "2026-09-12"
+    pub date: String,
+    pub label: String,
+    pub genres: Vec<String>,
+}
+
+/// To compare names: only letters and numbers, without "(Deluxe Edition)" or "- Single"
+fn plain(name: &str) -> String {
+    let l = name.to_lowercase();
+    let cut = l.find(['(', '[']).filter(|&i| i > 0).unwrap_or(l.len());
+    let l = l[..cut].trim();
+    let l = l.strip_suffix("- single").or_else(|| l.strip_suffix("- ep")).unwrap_or(l);
+    let p: String = l.chars().filter(|c| c.is_alphanumeric()).collect();
+    if p.is_empty() {
+        l.to_string()
+    } else {
+        p
+    }
+}
+
+fn same_album(r: &Release, artist: &str, album: &str) -> bool {
+    let (a, b) = (plain(&r.artist), plain(artist));
+    plain(&r.title) == plain(album) && (a.contains(&b) || b.contains(&a))
+}
+
+fn about_facts(artist: &str, album: &str) -> Result<About, String> {
+    let deezer = dz_search(artist, album).and_then(|l| match l.iter().find(|r| same_album(r, artist, album)) {
+        Some(r) => {
+            let a = get_json(&format!("https://api.deezer.com/album/{}", r.id), &[], None)?;
+            Ok(Some(About {
+                date: s(&a["release_date"]),
+                label: s(&a["label"]),
+                genres: tidy_genres(a["genres"]["data"].as_array().into_iter().flatten().map(|g| s(&g["name"]))),
+                ..Default::default()
+            }))
+        }
+        None => Ok(None),
+    });
+    if let Ok(Some(a)) = deezer {
+        return Ok(a);
+    }
+    let list = it_search(artist, album)?;
+    let Some(r) = list.iter().find(|r| same_album(r, artist, album)) else { return deezer.map(Option::unwrap_or_default) };
+    let d = it_release(&r.id)?;
+    Ok(About { date: r.date.clone(), label: d.label, genres: d.genres, ..Default::default() })
+}
+
+/// The introduction of the album's article, if there is one that's surely about this album
+fn wikipedia(artist: &str, album: &str, lang: &str) -> Result<About, String> {
+    let q = format!("{album} {artist} album");
+    let query = [
+        ("action", "query"),
+        ("format", "json"),
+        ("formatversion", "2"),
+        ("generator", "search"),
+        ("gsrlimit", "5"),
+        ("gsrsearch", &q),
+        ("prop", "extracts|info"),
+        ("exintro", "1"),
+        ("explaintext", "1"),
+        ("exlimit", "max"),
+        ("inprop", "url"),
+    ];
+    let v = get_json(&format!("https://{lang}.wikipedia.org/w/api.php"), &query, None)?;
+    Ok(v["query"]["pages"].as_array().into_iter().flatten().find(|p| wiki_match(p, artist, album)).map_or(About::default(), |p| About {
+        text: s(&p["extract"]).trim().to_string(),
+        source: "Wikipedia".into(),
+        url: s(&p["fullurl"]),
+        ..Default::default()
+    }))
+}
+
+fn wiki_match(page: &Value, artist: &str, album: &str) -> bool {
+    let text = page["extract"].as_str().unwrap_or("");
+    let start: String = text.chars().take(400).collect::<String>().to_lowercase();
+    let song = ["is a song", "is a single", "es una canción", "es un sencillo"].iter().any(|w| start.contains(w));
+    !song
+        && plain(page["title"].as_str().unwrap_or("")) == plain(album)
+        && start.contains(&artist.to_lowercase())
+        && ["album", "álbum", " ep", "extended play", "soundtrack", "banda sonora", "mixtape"].iter().any(|w| start.contains(w))
+}
+
+fn lastfm_wiki(artist: &str, album: &str, key: &str) -> Result<About, String> {
+    let params = [("artist", artist), ("album", album), ("autocorrect", "1")].map(|(k, v)| (k.to_string(), v.to_string())).into();
+    let v = crate::online::lastfm_read(key, "album.getInfo", &params, 14)?;
+    let wiki = &v["album"]["wiki"];
+    let html = wiki["content"].as_str().or(wiki["summary"].as_str()).unwrap_or("");
+    let html = html.split("<a ").next().unwrap_or("").split("User-contributed text").next().unwrap_or("");
+    Ok(About { text: html.trim().to_string(), source: "Last.fm".into(), url: s(&v["album"]["url"]), ..Default::default() })
+}
+
+/// What's known about an album. `lang` "es" prefers a text in Spanish. Kept for 30 days once every source answered.
+pub fn about(artist: &str, album: &str, lang: &str, lastfm: &str) -> About {
+    let dir = crate::data_dir().join("cache");
+    let file = dir.join(format!("{}.json", crate::file_name(&format!("about {lang} - {artist} - {album}"))));
+    let fresh = std::fs::metadata(&file).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age < Duration::from_secs(30 * 86400));
+    if fresh {
+        if let Some(a) = std::fs::read_to_string(&file).ok().and_then(|t| serde_json::from_str(&t).ok()) {
+            return a;
+        }
+    }
+    thread::scope(|sc| {
+        let facts = sc.spawn(|| about_facts(artist, album));
+        let es = sc.spawn(|| if lang == "es" { wikipedia(artist, album, "es") } else { Ok(About::default()) });
+        let fm = sc.spawn(|| if lastfm.is_empty() { Ok(About::default()) } else { lastfm_wiki(artist, album, lastfm) });
+        let en = sc.spawn(|| wikipedia(artist, album, "en"));
+        let facts = facts.join().unwrap_or_else(|_| Err(String::new()));
+        let texts = [es, fm, en].map(|t| t.join().unwrap_or_else(|_| Err(String::new())));
+        let whole = facts.is_ok() && texts.iter().all(Result::is_ok);
+        let facts = facts.unwrap_or_default();
+        let text = texts.into_iter().flatten().find(|t| !t.text.is_empty()).unwrap_or_default();
+        let out = About { text: text.text, source: text.source, url: text.url, ..facts };
+        if whole {
+            let _ = std::fs::create_dir_all(&dir);
+            let _ = std::fs::write(&file, serde_json::to_string(&out).unwrap_or_default());
+        }
+        out
+    })
+}
+
+#[tauri::command]
+pub async fn album_about(artist: String, album: String, lang: String, lastfm: String) -> About {
+    tauri::async_runtime::spawn_blocking(move || about(&artist, &album, &lang, &lastfm)).await.unwrap_or_default()
+}
+
 /* ───────────── Commands ───────────── */
 
 /// Asks every source at once; MusicBrainz gets a few seconds of patience, the others answer fast
@@ -463,6 +597,19 @@ mod tests {
         assert_eq!(tidy_genres(["hip hop".to_string(), "Hip Hop".into(), "rock".into(), "pop".into(), "jazz".into()]), vec!["Hip Hop", "Rock", "Pop"]);
     }
 
+    #[test]
+    fn right_album() {
+        assert_eq!(plain("r e v e l a t 1 0 n s"), "revelat10ns");
+        assert_eq!(plain("Machine - Single"), "machine");
+        assert_eq!(plain("AM (Deluxe Edition)"), "am");
+        assert_eq!(plain("[genesys]"), "genesys");
+        let page = |t: &str, e: &str| json!({ "title": t, "extract": e });
+        assert!(wiki_match(&page("AM (Arctic Monkeys album)", "AM is the fifth studio album by English rock band Arctic Monkeys."), "Arctic Monkeys", "AM"));
+        assert!(!wiki_match(&page("Amber", "Amber is an album by Arctic Monkeys."), "Arctic Monkeys", "AM"));
+        assert!(!wiki_match(&page("AM", "AM is a song by Arctic Monkeys, from the album AM."), "Arctic Monkeys", "AM"));
+        assert!(!wiki_match(&page("AM", "AM is an album by Someone."), "Arctic Monkeys", "AM"));
+    }
+
     /// The real services (WAX_NET=1)
     #[test]
     fn online_sources() {
@@ -477,5 +624,10 @@ mod tests {
         let di = it_release(id).unwrap();
         assert_eq!((di.year, di.tracks.len()), (2013, 12));
         assert_eq!(di.tracks[0].number, 1);
+        let f = about_facts("Arctic Monkeys", "AM").unwrap();
+        assert!(f.date.starts_with("2013") && !f.label.is_empty());
+        for lang in ["es", "en"] {
+            assert!(wikipedia("Arctic Monkeys", "AM", lang).unwrap().text.contains("Arctic Monkeys"));
+        }
     }
 }

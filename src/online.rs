@@ -298,43 +298,43 @@ pub async fn lastfm_auth_finish(key: String, secret: String, token: String) -> R
 /// Read-only Last.fm call (artist info, similar artists, top tracks, tags, a user's
 /// loved tracks and history). Answers are cached in data/lastfm for `cache_days`
 /// (0 = no cache); "not found" answers are cached too, so they aren't asked again.
-#[tauri::command]
-pub async fn lastfm_get(key: String, method: String, params: BTreeMap<String, String>, cache_days: u32) -> Result<Value, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let dir = data_dir().join("lastfm");
-        // "artist.getInfo - Radiohead.json", "album.getInfo - Radiohead - OK Computer.json"
-        let what: Vec<&str> = ["artist", "album", "track", "user"].iter().filter_map(|k| params.get(*k).map(String::as_str)).collect();
-        let file = dir.join(format!("{}.json", crate::file_name(&format!("{method} - {}", what.join(" - ")))));
-        if cache_days > 0 {
-            let fresh = fs::metadata(&file).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age < Duration::from_secs(cache_days as u64 * 86400));
-            if fresh {
-                if let Some(v) = fs::read_to_string(&file).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok()) {
-                    return Ok(v);
-                }
+pub fn lastfm_read(key: &str, method: &str, params: &BTreeMap<String, String>, cache_days: u32) -> Result<Value, String> {
+    let dir = data_dir().join("lastfm");
+    // "artist.getInfo - Radiohead.json", "album.getInfo - Radiohead - OK Computer.json"
+    let what: Vec<&str> = ["artist", "album", "track", "user"].iter().filter_map(|k| params.get(*k).map(String::as_str)).collect();
+    let file = dir.join(format!("{}.json", crate::file_name(&format!("{method} - {}", what.join(" - ")))));
+    if cache_days > 0 {
+        let fresh = fs::metadata(&file).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age < Duration::from_secs(cache_days as u64 * 86400));
+        if fresh {
+            if let Some(v) = fs::read_to_string(&file).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok()) {
+                return Ok(v);
             }
         }
-        let mut r = http().get(LASTFM_API).query("method", &method).query("api_key", &key).query("format", "json");
-        for (k, v) in &params {
-            r = r.query(k, v);
-        }
-        // Last.fm answers errors (bad key, "artist not found") with HTTP 4xx and a JSON body
-        let mut resp = r.config().http_status_as_error(false).build().call().map_err(|e| format!("Last.fm: {e}"))?;
-        let status = resp.status().as_u16();
-        if status >= 500 {
-            return Err(format!("Last.fm: server error {status}"));
-        }
-        let v: Value = resp.body_mut().read_json().unwrap_or_else(|_| json!({ "error": status, "message": "unreadable answer" }));
-        if v["error"].as_i64().is_some_and(|c| c == 10 || c == 26) {
-            return Err("Last.fm: invalid API key".into());
-        }
-        if cache_days > 0 {
-            let _ = fs::create_dir_all(&dir);
-            let _ = fs::write(&file, v.to_string());
-        }
-        Ok(v)
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    }
+    let mut r = http().get(LASTFM_API).query("method", method).query("api_key", key).query("format", "json");
+    for (k, v) in params {
+        r = r.query(k, v);
+    }
+    // Last.fm answers errors (bad key, "artist not found") with HTTP 4xx and a JSON body
+    let mut resp = r.config().http_status_as_error(false).build().call().map_err(|e| format!("Last.fm: {e}"))?;
+    let status = resp.status().as_u16();
+    if status >= 500 {
+        return Err(format!("Last.fm: server error {status}"));
+    }
+    let v: Value = resp.body_mut().read_json().unwrap_or_else(|_| json!({ "error": status, "message": "unreadable answer" }));
+    if v["error"].as_i64().is_some_and(|c| c == 10 || c == 26) {
+        return Err("Last.fm: invalid API key".into());
+    }
+    if cache_days > 0 {
+        let _ = fs::create_dir_all(&dir);
+        let _ = fs::write(&file, v.to_string());
+    }
+    Ok(v)
+}
+
+#[tauri::command]
+pub async fn lastfm_get(key: String, method: String, params: BTreeMap<String, String>, cache_days: u32) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || lastfm_read(&key, &method, &params, cache_days)).await.map_err(|e| e.to_string())?
 }
 
 /// ♥ on Wax → "Loved" on Last.fm (and back).

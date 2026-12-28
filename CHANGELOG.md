@@ -5,6 +5,8 @@ What changed in each version of Wax, as you'd notice it in the app.
 ## Next version (not released yet)
 
 - **Wax on your phone**: an Android app with your library. It plays the songs from your computer, at home or (if you turn it on and your router allows it) away from home, without accounts or other services, and shows synced lyrics (yours or LRCLIB's), and downloads albums, playlists and songs to listen offline with their tags, cover and lyrics, as they are or as smaller MP3s. Settings → General → Wax on your phone, then scan the QR code
+- **English names** for Japanese, Chinese and Korean songs and albums, when they have an official one (Settings → General). Only on screen, here and on your phone: files, tags and lyrics keep the original, and searching finds both
+- **Album pages say more**: a description (Last.fm or Wikipedia), release date, label, genres and format
 - **Settings in categories**: General, Library, Playback, Sound, Lyrics and images, Shortcuts, Accounts and About, with a search box that looks in all of them
 - **Shorter right-click menus**: songs, albums, playlists and the app menu group their actions (Go to, Tags, Lyrics, File…); nothing was removed
 - **Large lyrics**: a button in the lyrics panel makes them fill the main area, over the blurred cover, and back to the side. Wax remembers which one you use

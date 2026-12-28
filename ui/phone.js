@@ -26,18 +26,19 @@ function phoneStop() {
 // The library, playlists and favorites, when they changed
 function phonePush() {
   if (!S.tracks.length) return;   // still loading: the phone keeps the library it has
-  const pls = S.prefs.playlists, sig = [S.tracks, pls.map(p => `${p.name}|${p.tracks.join('|')}`).join('\n'), (S.prefs.favorites || []).join('|'), S.prefs.lyricsOnline !== false];
+  const pls = S.prefs.playlists, sig = [S.tracks, pls.map(p => `${p.name}|${p.tracks.join('|')}`).join('\n'), (S.prefs.favorites || []).join('|'), S.prefs.lyricsOnline !== false, S.prefs.lfInfo !== false, S.prefs.lastfmKey, isSpanish(), S.prefs.enNames && EN.map.size];
   if (Phone.sig && sig.every((x, i) => x === Phone.sig[i])) return;
   Phone.sig = sig;
   const at = new Map(S.albums.map((a, i) => [a.key, i])), idxs = paths => paths.map(p => S.byPath.get(p)).filter(i => i !== undefined);
   invoke('phone_library', { library: {
-    songs: S.tracks.map(t => ({ path: realPath(t), title: t.title || '', artist: t.artist || '', album: at.get(albumKeyOf(t)) ?? 0, track: t.trackNo || 0, disc: t.discNo || 0,
+    songs: S.tracks.map(t => ({ path: realPath(t), title: t.title || '', shown: shownName(t.title) !== t.title ? shownName(t.title) : '', artist: t.artist || '', album: at.get(albumKeyOf(t)) ?? 0, track: t.trackNo || 0, disc: t._disc || 1,
       duration: t.duration || 0, size: t.size || 0, startMs: t.cue?.startMs || 0, endMs: t.cue?.endMs || 0 })),
-    albums: S.albums.map(a => ({ title: a.title, artist: a.artist, year: +a.year || 0, added: Math.max(0, ...a.tracks.map(i => Math.round(S.tracks[i].added || 0))),
+    albums: S.albums.map(a => ({ title: a.title, shown: shownName(a.title) !== a.title ? shownName(a.title) : '', artist: a.artist, year: +a.year || 0, genres: albumGenres(a), added: Math.max(0, ...a.tracks.map(i => Math.round(S.tracks[i].added || 0))),
       path: realPath(S.tracks[a.tracks[0]]), cover: coverName(a), shared: a.shared ? a.title : null })),
     playlists: pls.map(p => ({ name: p.name, songs: idxs(p.tracks) })),
     favorites: idxs(S.prefs.favorites || []),
     lyricsOnline: S.prefs.lyricsOnline !== false,
+    about: S.prefs.lfInfo !== false ? (isSpanish() ? 'es' : 'en') : '', lastfm: S.prefs.lastfmKey || '',
   } }).catch(e => console.warn('phone library', e));
 }
 

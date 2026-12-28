@@ -90,6 +90,8 @@
     audio_rate: () => 48000,
     load_analysis: () => ({}),
     set_discogs_token: () => null,
+    english_names: ({ songs }) => ({ songs: Object.fromEntries(songs.filter(s => s.title === '夏ノ雪').map(s => [s.title, 'Snow in Summer'])), album: null }),
+    album_about: () => new Promise(r => setTimeout(() => r({ text: 'The fifth studio album by the band.\nIt was recorded in two years.', source: 'Wikipedia', url: 'https://en.wikipedia.org/', date: '2026-09-11', label: 'Fearless Records', genres: ['Rock'] }), 300)),
     album_search: () => new Promise(r => setTimeout(() => r({ releases: [
       { source: 'deezer', id: '1', title: 'AM', artist: 'Arctic Monkeys', date: '', country: '', tracks: 12, format: 'album', thumb: '' },
       { source: 'itunes', id: '2', title: 'AM', artist: 'Arctic Monkeys', date: '2013-09-09', country: 'USA', tracks: 12, format: 'Album', thumb: '' },

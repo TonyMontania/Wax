@@ -232,6 +232,8 @@ Everything online is optional. Keys (only for the services that need them) go in
 | --- | --- | --- |
 | [Deezer](https://www.deezer.com/) | Missing album covers, artist photos, cover picker, New Releases | No key |
 | [MusicBrainz](https://musicbrainz.org/) | Fill in album tags (titles, artists, numbers, year, genres), song credits | No key |
+| Apple Music, Deezer | English names of Japanese, Chinese and Korean songs (off by default) | No key |
+| [Wikipedia](https://www.wikipedia.org/), Deezer, Apple Music | Album pages: description, release date, label | No key |
 | [LRCLIB](https://lrclib.net/) | Lyrics, synced when available | No key |
 | [Last.fm](https://www.last.fm/) | Scrobbling, Popular songs, Related Artists, bios, tags, Loved tracks, history import | Free API key (step-by-step guide inside Wax) |
 | [ListenBrainz](https://listenbrainz.org/) | Scrobbling | User token |

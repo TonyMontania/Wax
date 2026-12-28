@@ -127,6 +127,7 @@ VIEWS.settings = (_tab, r = {}) => {
     <h2>General</h2>
     <h3>Appearance</h3>
     ${setRow('Language', 'English or Spanish. Song, album and artist names stay as they are.', langPick())}
+    ${setRow('English names for Japanese, Chinese and Korean music', 'Shows songs and albums with their official English name, if they have one (Apple Music, Deezer). Also on your phone. Files, tags and lyrics keep the original.', sw('enNames', false))}
     ${setRow('Accent color', 'Buttons, progress bars and highlights.', accentSwatches())}
     <h3>Window</h3>
     ${setRow('Closing minimizes to the tray', 'Wax keeps playing next to the clock. To quit: right-click the icon → Exit.', sw('closeToTray', false))}
@@ -253,6 +254,7 @@ function applyPref(key) {
     case 'bpmCols': songCols(); break;
     case 'smartFade': syncNext(); break;
     case 'phone': if (S.prefs.phone) phoneStart(true); else phoneStop(); break;
+    case 'enNames': enNames(); break;
     case 'phoneAway': phoneStart(); break;
     case 'remote': if (S.prefs.remote) remoteStart(true).then(rerenderSettings); else { remoteStop(); rerenderSettings(); } break;
   }

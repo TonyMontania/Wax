@@ -35,6 +35,8 @@ const KEEP: usize = 40;
 pub struct PhoneSong {
     path: String,
     title: String,
+    /// The English name, when it's shown with one
+    shown: String,
     artist: String,
     /// Which album of the list
     album: usize,
@@ -50,9 +52,11 @@ pub struct PhoneSong {
 #[serde(rename_all = "camelCase", default)]
 pub struct PhoneAlbum {
     title: String,
+    shown: String,
     artist: String,
     year: u32,
     added: u64,
+    genres: Vec<String>,
     /// Its first song, the name of its cached cover, and its title when it shares a folder with others
     path: String,
     cover: String,
@@ -77,10 +81,15 @@ pub struct PhoneLibrary {
     /// Look for lyrics on LRCLIB too (the interface's setting)
     #[serde(rename = "lyricsOnline")]
     lyrics_online: bool,
+    /// The language of album descriptions, or empty not to look for them; and the Last.fm key, if any
+    about: String,
+    lastfm: String,
 }
 
 #[derive(Default)]
 struct Library {
+    about: String,
+    lastfm: String,
     lyrics_online: bool,
     version: String,
     json: String,
@@ -92,6 +101,14 @@ struct Library {
 fn song_id(s: &PhoneSong) -> String {
     use sha2::{Digest, Sha256};
     hex(&Sha256::digest(format!("{}#{}", s.path, s.start_ms))[..8])
+}
+
+fn shown<'a>(name: &'a str, original: &'a str) -> &'a str {
+    if name.is_empty() {
+        original
+    } else {
+        name
+    }
 }
 
 fn ext_of(path: &str) -> String {
@@ -106,16 +123,16 @@ impl Library {
             .songs
             .iter()
             .zip(&ids)
-            .map(|(s, id)| json!({ "id": id, "t": s.title, "a": s.artist, "al": s.album, "n": s.track, "d": s.disc, "s": s.duration.round(), "b": s.size, "x": ext_of(&s.path), "from": s.start_ms, "to": s.end_ms }))
+            .map(|(s, id)| json!({ "id": id, "t": shown(&s.shown, &s.title), "o": if s.shown.is_empty() { "" } else { &s.title }, "a": s.artist, "al": s.album, "n": s.track, "d": s.disc, "s": s.duration.round(), "b": s.size, "x": ext_of(&s.path), "from": s.start_ms, "to": s.end_ms }))
             .collect();
-        let albums: Vec<Value> = l.albums.iter().map(|a| json!({ "t": a.title, "a": a.artist, "y": a.year, "added": a.added })).collect();
+        let albums: Vec<Value> = l.albums.iter().map(|a| json!({ "t": shown(&a.shown, &a.title), "a": a.artist, "y": a.year, "g": a.genres, "added": a.added })).collect();
         let lists: Vec<Value> = l.playlists.iter().map(|p| json!({ "name": p.name, "songs": pick(&p.songs) })).collect();
         let body = json!({ "songs": songs, "albums": albums, "playlists": lists, "favorites": pick(&l.favorites) }).to_string();
         let version = {
             use sha2::{Digest, Sha256};
             hex(&Sha256::digest(body.as_bytes())[..8])
         };
-        Library { lyrics_online: l.lyrics_online, version, json: body, songs: ids.into_iter().zip(l.songs).collect(), albums: l.albums }
+        Library { about: l.about, lastfm: l.lastfm, lyrics_online: l.lyrics_online, version, json: body, songs: ids.into_iter().zip(l.songs).collect(), albums: l.albums }
     }
 }
 
@@ -344,6 +361,16 @@ fn handle(req: Request, sh: &Shared) {
             match album.and_then(|a| crate::covers::cover_file(Path::new(&a.path), size, a.shared, &a.cover)) {
                 Some(f) => serve_file(req, &f),
                 None => reply_json(req, 404, &json!({ "error": "none" })),
+            }
+        }
+        p if p.starts_with("/api/about/") => {
+            let (album, lang, lastfm) = {
+                let lib = sh.lib.lock().unwrap();
+                (p[11..].parse::<usize>().ok().and_then(|i| lib.albums.get(i).cloned()), lib.about.clone(), lib.lastfm.clone())
+            };
+            match album {
+                Some(a) if !lang.is_empty() => reply_json(req, 200, &json!(crate::albuminfo::about(&a.artist, &a.title, &lang, &lastfm))),
+                _ => reply_json(req, 200, &json!({})),
             }
         }
         p if p.starts_with("/api/lyrics/") => {

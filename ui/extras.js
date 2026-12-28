@@ -178,14 +178,31 @@ async function artistExtras(ar, tab, localPopular) {
   </div>`;
 }
 
+// The genres of an album's songs, the most common first
+function albumGenres(a) {
+  const n = new Map();
+  for (const i of a.tracks) for (const g of S.tracks[i]._g || []) n.set(g, (n.get(g) || 0) + 1);
+  return [...n].sort((x, y) => y[1] - x[1]).slice(0, 4).map(x => x[0]);
+}
+// What the files say is there at once; the description, label and date come from the internet
 async function albumAbout(a) {
-  if (!lfInfoOn()) return;
-  const v = await lf('album.getInfo', { artist: a.albumArtist || a.owner || a.artist, album: a.title, autocorrect: '1' });
-  const box = $('#album-about');
-  if (!box || route.view !== 'album' || route.arg !== a.key) return;
-  const text = lfText(v?.album?.wiki?.content || v?.album?.wiki?.summary);
-  if (!text) return;
-  box.innerHTML = `<div class="album-about clamp">${paras(text)}</div><a class="more-toggle" data-action="about-more">More</a>`;
+  const here = () => route.view === 'album' && route.arg === a.key && $('#album-about');
+  const paint = v => {
+    const box = here(); if (!box) return;
+    const own = albumGenres(a), genres = own.length ? own : v?.genres || [];
+    const formats = [...new Set(a.tracks.map(i => realPath(S.tracks[i]).split('.').pop().toUpperCase()))].join(', ');
+    const size = new Map(a.tracks.map(i => [realPath(S.tracks[i]), S.tracks[i].size || 0])), bytes = [...size.values()].reduce((s, n) => s + n, 0);
+    const date = /^\d{4}-\d\d-\d\d$/.test(v?.date || '') ? new Date(`${v.date}T12:00`).toLocaleDateString(isSpanish() ? 'es' : 'en', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+    const fact = (k, html) => html ? `<div><span class="k">${k}</span><span class="notr">${html}</span></div>` : '';
+    box.innerHTML = (v?.text ? `<div class="album-about clamp">${paras(lfText(v.text))}</div><a class="more-toggle" data-action="about-more">More</a>` : '')
+      + `<div class="album-facts">${fact('Genre', genres.map(g => own.length ? `<span class="lnk" data-go="genre" data-arg="${esc(norm(g))}">${esc(g)}</span>` : esc(g)).join(', '))}${fact('Released', date)}${fact('Label', esc(v?.label))}
+        ${fact('Format', `${esc(formats)} · ${fmtSize(bytes)}`)}${v?.text ? fact('Source', `<span class="lnk" data-action="open-link" data-arg="${esc(v.url)}">${esc(v.source)}</span>`) : ''}</div>`;
+    const text = $('.album-about', box); if (text && text.scrollHeight <= text.clientHeight + 2) $('.more-toggle', box).remove();
+  };
+  paint(null);
+  if (S.prefs.lfInfo === false) return;
+  const v = await invoke('album_about', { artist: a.albumArtist || a.owner || a.artist, album: a.title, lang: isSpanish() ? 'es' : 'en', lastfm: lfKey() || '' }).catch(() => null);
+  if (v) paint(v);
 }
 
 /* ♥ ↔ Loved tracks */

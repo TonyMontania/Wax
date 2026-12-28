@@ -303,6 +303,7 @@ function buildIndex() {
   S.mainArtists = S.artists;
   S.genres = [...S.genreMap.values()].filter(g => g.tracks.length >= 2).sort((a, b) => b.tracks.length - a.tracks.length);
   if (typeof refreshSmart === 'function') refreshSmart();
+  if (typeof enNames === 'function') { enIndex(); enNames(); }
 }
 
 /* ───────────── Covers (lazy loading) ───────────── */
@@ -988,7 +989,7 @@ function announceTrack(t) {
   albumCover(key).then(c => {
     invoke('media_update', { title: t.title, artist: t.artist, album: t.album, cover: c?.path || null, durationMs: Math.round((t.duration || 0) * 1000), playing: !audio.paused, posMs: 0, meta: true }).catch(() => {});
     if (S.prefs.notify !== false && (document.hidden || !document.hasFocus())) {
-      invoke('osd_show', { payload: { title: t.title, artist: t.artist, album: t.album, cover: c?.url || null, accent: accent() } }).catch(() => {});
+      invoke('osd_show', { payload: { title: shownName(t.title), artist: t.artist, album: shownName(t.album), cover: c?.url || null, accent: accent() } }).catch(() => {});
     }
     miniState();
   });
@@ -1019,7 +1020,7 @@ function updateNowPlaying() {
   npCover.dataset.cover = sbCover.dataset.cover = key;
   paintCover(npCover); paintCover(sbCover);
   syncFavButton();
-  document.title = `${t.title} · ${t.artist}`;
+  document.title = `${shownName(t.title)} · ${t.artist}`;
   if (lyricsOpen() && L.path !== t.path) refreshLyricsPanel();
   npFullSync();
 }

@@ -76,10 +76,13 @@ object Downloads {
         listFile.writeText(songs.toString())
     }
 
-    /** For the page: what's downloaded, what's on its way, and the space it takes */
+    private var told = -1
+
+    /** For the page: what's downloaded (when it changed, or if asked for), what's on its way, and the space it takes */
     @Synchronized
-    fun state(): JSONObject = JSONObject()
-        .put("songs", JSONObject(songs.toString()))
+    fun state(all: Boolean = true): JSONObject = JSONObject()
+        .apply { if (all || told != songs.length()) put("songs", songs) }
+        .also { told = songs.length() }
         .put("waiting", org.json.JSONArray(waiting.keys))
         .put("failed", failed)
         .put("bytes", files.values.sumOf { it.length() })
