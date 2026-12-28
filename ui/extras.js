@@ -136,7 +136,7 @@ async function artistExtras(ar, tab, localPopular) {
     return;
   }
   const box = $(tab === 'related' ? '#artist-related' : '#artist-about');
-  const noKey = `<div class="empty"><h2>This comes from Last.fm</h2><p>Add your Last.fm API key in Settings → Scrobbling (it's free).</p><button class="btn btn-ghost" data-go="settings">Open Settings</button></div>`;
+  const noKey = `<div class="empty"><h2>This comes from Last.fm</h2><p>Add your Last.fm API key in Settings → Accounts (it's free).</p><button class="btn btn-ghost" data-go="settings" data-arg="accounts">Open Settings</button></div>`;
   if (!lfKey() || S.prefs.lfInfo === false) { box.innerHTML = noKey; return; }
 
   if (tab === 'related') {
@@ -262,7 +262,7 @@ function cleanTags(list, artist) {
 let tagsRunning = false;
 // force = the "Update" button: asks Last.fm again (no cache) and always says what happened
 async function fetchArtistTags(force = false) {
-  if (!lfKey()) { if (force) toast('Add your Last.fm API key first (Settings → Scrobbling)', 4000); return; }
+  if (!lfKey()) { if (force) toast('Add your Last.fm API key first (Settings → Accounts)', 4000); return; }
   if (tagsRunning) { if (force) toast('Already getting genres from Last.fm (bottom right)'); return; }
   const have = S.prefs.lfTags || (S.prefs.lfTags = {});
   const todo = S.artists.filter(ar => ar.tracks.some(i => !(S.tracks[i].genres || []).length) && (force || !(norm(ar.name) in have)));
@@ -550,7 +550,7 @@ function healthHtml() {
     sec('Albums without track numbers', noNum.length, 'They play in the wrong order.', '', albumList('nonum', noNum, mb)),
     sec('Albums without a genre', noGenre.length, 'They don\'t show up in Genres. Album info online (MusicBrainz, Deezer, Apple Music, Discogs) or Last.fm tags (Settings) can fill them in.', '', albumList('nogenre', noGenre, mb)),
     sec('Songs without ReplayGain tags', noRg.length, `${analyzed.length} of them were analyzed by Wax and can get tags now.`,
-      `${analyzed.length ? `<button class="btn btn-green btn-sm" data-action="rg-write">Write tags…</button>` : ''} <button class="btn btn-ghost btn-sm" data-go="settings">Analyze…</button>`),
+      `${analyzed.length ? `<button class="btn btn-green btn-sm" data-action="rg-write">Write tags…</button>` : ''} <button class="btn btn-ghost btn-sm" data-go="settings" data-arg="sound">Analyze…</button>`),
   ].join('');
 }
 async function healthScan(force = false) {
@@ -633,7 +633,7 @@ async function writeReplayGain() {
     const al = full ? albumLufs(key) : null;
     return { path: t.path, trackGain: r2(-18 - l.lufs), trackPeak: l.peak, albumGain: al ? r2(-18 - al.lufs) : null, albumPeak: al ? al.peak : null };
   });
-  if (!items.length) { toast('Nothing to write: analyze the library first (Settings → Playback)', 4000); return; }
+  if (!items.length) { toast('Nothing to write: analyze the library first (Settings → Sound)', 4000); return; }
   if (!await confirmBox('Write ReplayGain tags?', `${plural(items.length, 'song', 'songs')} analyzed by Wax will get ReplayGain tags (−18 LUFS reference). The audio isn't changed.`, 'Write tags')) return;
   const task = startTask('Writing ReplayGain tags'); task.kind = 'rg';
   const r = await withReleased(items.map(x => x.path), () => invoke('write_replaygain', { items })).catch(e => ({ tracks: [], errors: [String(e)] }));
@@ -860,7 +860,7 @@ function lastfmGuide() {
         ${field('Application homepage', '<b>Leave it empty.</b>')}
       </li>
       <li>Tick <b>I'm not a robot</b> and press <b>Submit</b>.</li>
-      <li>The next page shows an <b>API key</b> and a <b>Shared secret</b>. Copy both into Wax (Settings → Scrobbling → Last.fm) and press <b>Connect</b>.</li>
+      <li>The next page shows an <b>API key</b> and a <b>Shared secret</b>. Copy both into Wax (Settings → Accounts → Last.fm) and press <b>Connect</b>.</li>
       <li>Your browser opens Last.fm asking to allow Wax: press <b>Yes, allow access</b>. Back in Wax, press <b>I authorized it</b>.</li>
     </ol>
     <p class="sub">If you lose them, your keys are always at <span class="lnk" data-action="open-link" data-arg="https://www.last.fm/api/accounts">last.fm/api/accounts</span>. With only the API key you already get popular songs, related artists and bios; connecting adds scrobbling, loved tracks and history.</p>
@@ -876,7 +876,7 @@ function discordGuide() {
       <li>Press <b>New Application</b> (top right).</li>
       <li>Name it <b>Wax</b> (or whatever you want Discord to show), tick the box accepting the terms and press <b>Create</b>.</li>
       <li>You land on <b>General Information</b>. Copy the <b>Application ID</b> (a long number, there's a <b>Copy</b> button).</li>
-      <li>In Wax: Settings → Discord, paste it in <b>Application ID</b> and turn on <b>Show what you listen to on Discord</b>.</li>
+      <li>In Wax: Settings → Accounts → Discord, paste it in <b>Application ID</b> and turn on <b>Show what you listen to on Discord</b>.</li>
     </ol>
     <p class="sub">Optional: in <b>Rich Presence → Art Assets</b> you can upload the Wax icon as the app image. Nothing else is needed: no bot, no token, no secret.</p>
     <p class="sub">The Discord app has to be open on this PC, and in Discord → Settings → <b>Activity Privacy</b>, "Share your detected activities with others" must be on.</p>

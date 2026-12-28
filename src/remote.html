@@ -57,7 +57,7 @@
 <div id="bg"></div>
 <main>
   <div class="brand">Wax Remote</div>
-  <p class="status hidden" id="nokey">Scan the QR code in Wax (Settings → Phone remote) to connect.</p>
+  <p class="status hidden" id="nokey">Scan the QR code in Wax (Settings → General → Phone remote) to connect.</p>
 
   <section id="tab-now">
     <div class="cover" id="cover">♪</div>
@@ -140,7 +140,7 @@ async function poll() {
   for (;;) {
     try {
       const r = await fetch(`/api/state?since=${v}`, { headers: { 'X-Wax-Key': KEY } });
-      if (r.status === 403 || r.status === 429) { $('#nokey').classList.remove('hidden'); $('#nokey').textContent = r.status === 429 ? 'Too many wrong keys. Try again in a few minutes.' : 'Scan the QR code in Wax (Settings → Phone remote) to connect.'; await new Promise(x => setTimeout(x, 5000)); continue; }
+      if (r.status === 403 || r.status === 429) { $('#nokey').classList.remove('hidden'); $('#nokey').textContent = r.status === 429 ? 'Too many wrong keys. Try again in a few minutes.' : 'Scan the QR code in Wax (Settings → General → Phone remote) to connect.'; await new Promise(x => setTimeout(x, 5000)); continue; }
       const j = await r.json();
       $('#nokey').classList.add('hidden');
       if (j.v !== v) { v = j.v; st = j.state || {}; paint(); tick(); }

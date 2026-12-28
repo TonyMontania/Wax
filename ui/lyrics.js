@@ -134,17 +134,35 @@ lyBody.addEventListener('click', e => {
   L.userScroll = 0;
   if (audio.paused) audio.play();
 });
-/* Lyrics panel: a fixed column on the right */
+/* Lyrics panel: a column on the right, or the whole main area over the blurred cover */
 function setLyricsPanel(open) {
   S.prefs.lyricsPanel = open; savePrefs();
   document.body.classList.toggle('ly-open', open);
   $('#b-lyrics').classList.toggle('on', open);
+  paintLyricsSize();
   if (open) refreshLyricsPanel(); else { cancelAnimationFrame(L.raf); L.path = null; }
   scheduleRows();
+}
+function paintLyricsSize() {
+  const big = !!S.prefs.lyricsBig, b = $('#ly-size');
+  document.body.classList.toggle('ly-big', big && lyricsOpen());
+  setIcon(b, big ? 'lyside' : 'full');
+  b.title = big ? 'Show the lyrics on the side' : 'Show the lyrics large';
+}
+$('#ly-size').onclick = () => {
+  S.prefs.lyricsBig = !S.prefs.lyricsBig; savePrefs();
+  paintLyricsSize(); scheduleRows();
+  L.userScroll = 0; syncLyrics(true);
+};
+function lyricsBackdrop(t) {
+  const bg = $('#ly-bg'), key = t && t._party == null ? albumKeyOf(t) : null;
+  if (!key) { bg.style.backgroundImage = ''; return; }
+  albumCover(key, true).then(c => { if (S.tracks[P.current] === t) bg.style.backgroundImage = c ? `url("${c.url}")` : ''; });
 }
 function refreshLyricsPanel(force = false) {
   const t = S.tracks[P.current] || partyLyricsTrack();
   $('#ly-track').textContent = t ? `${t.title} · ${t.artist}` : '';
+  lyricsBackdrop(t);
   lyBody.scrollTop = 0; L.userScroll = 0;
   if (!t) { L.path = null; lyBody.innerHTML = '<div class="ly-status"><p>Play a song to see its lyrics.</p></div>'; return; }
   lyBody.innerHTML = '<div class="ly-status"><span class="spin"></span></div>';

@@ -64,6 +64,7 @@ const ICONS = {
   refresh: K('M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3'),
   moon: K('M13 9.6A5.6 5.6 0 0 1 6.4 3a5.6 5.6 0 1 0 6.6 6.6z'),
   full: K('M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4'),
+  lyside: K('M1.5 3.5h13v9h-13zM10 3.5v9', 1.2),
   // sidebar
   browse: K('M8 1.8a6.2 6.2 0 1 0 0 12.4A6.2 6.2 0 0 0 8 1.8z') + F('M10.9 5.1L9.2 9.2 5.1 10.9l1.7-4.1z'),
   disc: K('M8 1.8a6.2 6.2 0 1 0 0 12.4A6.2 6.2 0 0 0 8 1.8zM8 6.3a1.7 1.7 0 1 0 0 3.4 1.7 1.7 0 0 0 0-3.4z'),
@@ -381,6 +382,7 @@ function back() { if (nav.pos > 0) show(nav.stack[--nav.pos]); }
 function fwd() { if (nav.pos < nav.stack.length - 1) show(nav.stack[++nav.pos]); }
 
 function show(r, keepScroll = false) {
+  if (!keepScroll && lyricsOpen() && S.prefs.lyricsBig) setLyricsPanel(false);   // the big lyrics cover the page
   route = r;
   const top = view.scrollTop;
   lists.clear(); filters.clear(); grids.clear(); vtables.clear(); sel.list = null; sel.set.clear();
@@ -614,7 +616,7 @@ const VIEWS = {
       off += idxs.length;
       return html;
     }).join('');
-    return `<div class="hero"><div class="hero-bg">${cvHtml(a.key)}</div>${cvHtml(a.key, 'art', 80, true)}
+    return `<div class="page-bg"><div>${cvHtml(a.key)}</div></div><div class="hero">${cvHtml(a.key, 'art', 80, true)}
       <div class="info"><div class="label">Album</div><h1>${esc(a.title)}</h1>
       <div class="by">By ${albumArtistHtml(a)}</div>
       <div class="meta">${[a.year || '', plural(a.tracks.length, 'song', 'songs') + ', ' + fmtLong(a.duration), discs > 1 ? `${discs} discs` : ''].filter(Boolean).join(' • ')}</div>
@@ -656,7 +658,7 @@ const VIEWS = {
     const dur = idxs.reduce((s, i) => s + S.tracks[i].duration, 0);
     const shown = sortedPlaylist(id, idxs);
     filters.set('w-pl', q => trackTable('playlist', filterIdx(shown, q), 'songs'));
-    return `<div class="hero"><div class="hero-bg">${cvHtml(keys[0])}</div>${art}
+    return `<div class="page-bg"><div>${pl.image ? `<div class="cv" style="background-image:url('${imgUrl(pl.image)}')"></div>` : cvHtml(keys[0])}</div></div><div class="hero">${art}
       <div class="info"><div class="label">${pl.smart ? 'Smart playlist' : 'Playlist'}</div><h1>${esc(pl.name)}</h1>
       ${pl.description ? `<div class="pl-desc">${esc(pl.description)}</div>` : ''}
       ${pl.smart ? `<div class="pl-rule" data-action="smart-edit" data-arg="${esc(pl.id)}" title="Edit the rule">${ic('search', 12)} ${esc(pl.smart.q)}</div>` : ''}
@@ -1206,6 +1208,13 @@ function openMenu(x, y, items) {
   menu.style.top = Math.min(y, innerHeight - r.height - 4) + 'px';
   menu.classList.toggle('flip', x + r.width * 2 > innerWidth);
 }
+// A submenu near the bottom moves up until it fits
+menu.addEventListener('mouseover', e => {
+  const sub = e.target.closest('.mi')?.querySelector(':scope > .sub'); if (!sub) return;
+  sub.style.top = '-6px';
+  const over = sub.getBoundingClientRect().bottom - innerHeight + 4;
+  if (over > 0) sub.style.top = `${-6 - over}px`;
+});
 const closeMenu = () => { menu.style.display = 'none'; };
 menu.addEventListener('click', e => { const mi = e.target.closest('[data-mi]'); if (!mi) return; closeMenu(); menuActs[+mi.dataset.mi]?.(); });
 addEventListener('mousedown', e => { if (!menu.contains(e.target)) closeMenu(); }, true);
@@ -1225,30 +1234,31 @@ function trackMenu(x, y, idxs) {
     { label: 'Add to queue', act: () => { P.upNext.push(...idxs); toast(many ? `${idxs.length} songs added to the queue` : 'Added to the queue'); refreshQueueView(); syncNext(); } },
     ...(Party.guest ? [partyShareItem(idxs)] : []),
     { label: allFav ? 'Remove from Your Favorites' : 'Add to Your Favorites', act: () => toggleFav(idxs) },
-    { label: 'Go to song radio', act: () => songRadio(idxs[0]), disabled: many },
-    '-',
-    t._names.length > 1 && !many
-      ? { label: 'Go to artist', sub: t._names.map(n => ({ label: n, act: () => go({ view: 'artist', arg: n }) })) }
-      : { label: 'Go to artist', act: () => go({ view: 'artist', arg: artistOf(t) }), disabled: many },
-    { label: 'Go to album', act: () => go({ view: 'album', arg: albumKeyOf(t) }), disabled: many },
-    '-',
     { label: 'Add to playlist', sub: playlistSubmenu(idxs) },
     { label: 'Rate', sub: [5, 4, 3, 2, 1].map(n => ({ label: '★'.repeat(n) + '☆'.repeat(5 - n) + (n === cur ? '  ✓' : ''), act: () => setRating(idxs, n) })).concat(['-', { label: 'Clear rating', act: () => setRating(idxs, 0) }]) },
   ];
   if (route.view === 'playlist' && !S.prefs.playlists.find(p => p.id === route.arg)?.smart) items.push({ label: 'Remove from this playlist', act: () => removeFromPlaylist(route.arg, idxs) });
   if (route.view === 'queue' && sel.list === 'q-next') items.push({ label: 'Remove from queue', act: () => { const rm = new Set([...sel.set]); P.upNext = P.upNext.filter((_, i) => !rm.has(i)); rerender(); } });
-  items.push('-',
-    { label: many ? `Edit info (${idxs.length})…` : 'Edit info…', act: () => editTags(idxs) },
-    { label: 'Organize files…', act: () => organize(idxs) },
-    { label: 'Rename files from tags…', act: () => renameFromTags(idxs) },
-    { label: 'Download lyrics…', act: () => batchLyrics(idxs) },
-    { label: 'Sync lyrics…', act: () => lyricsEditor(idxs[0]), disabled: many || !!t.cue },
-    { label: 'Show credits', act: () => showCredits(t), disabled: many },
-    { label: 'Tags from file name…', act: () => tagsFromFilename(idxs) },
-    { label: 'Fix capitalization…', act: () => fixCapitalization(idxs) },
-    { label: 'Copy to folder…', act: () => copyToFolder(idxs, many ? 'Songs' : t.title) },
-    { label: 'Show in Explorer', act: () => invoke('reveal', { path: realPath(t) }), disabled: many },
-    { label: 'Copy file path', act: () => navigator.clipboard.writeText(idxs.map(i => realPath(S.tracks[i])).join('\n')).then(() => toast('Path copied')) });
+  items.push('-');
+  if (!many) items.push({ label: 'Go to', sub: [
+    { label: 'Album', act: () => go({ view: 'album', arg: albumKeyOf(t) }) },
+    ...(t._names.length > 1 ? t._names : [artistOf(t)]).map(n => ({ label: n, act: () => go({ view: 'artist', arg: n }) })),
+    { label: 'Song radio', act: () => songRadio(idxs[0]) },
+    { label: 'Credits', act: () => showCredits(t) }] });
+  items.push(
+    { label: 'Tags', sub: [
+      { label: many ? `Edit info (${idxs.length})…` : 'Edit info…', act: () => editTags(idxs) },
+      { label: 'Tags from file name…', act: () => tagsFromFilename(idxs) },
+      { label: 'Fix capitalization…', act: () => fixCapitalization(idxs) }] },
+    { label: 'Lyrics', sub: [
+      { label: 'Download lyrics…', act: () => batchLyrics(idxs) },
+      { label: 'Sync lyrics…', act: () => lyricsEditor(idxs[0]), disabled: many || !!t.cue }] },
+    { label: 'File', sub: [
+      { label: 'Show in Explorer', act: () => invoke('reveal', { path: realPath(t) }), disabled: many },
+      { label: 'Copy file path', act: () => navigator.clipboard.writeText(idxs.map(i => realPath(S.tracks[i])).join('\n')).then(() => toast('Path copied')) },
+      { label: 'Copy to folder…', act: () => copyToFolder(idxs, many ? 'Songs' : t.title) },
+      { label: 'Rename files from tags…', act: () => renameFromTags(idxs) },
+      { label: 'Organize files…', act: () => organize(idxs) }] });
   openMenu(x, y, items);
 }
 function albumMenu(x, y, key) {
@@ -1262,15 +1272,18 @@ function albumMenu(x, y, key) {
     { label: 'Add to playlist', sub: playlistSubmenu(a.tracks) },
     { label: 'Add to Your Favorites', act: () => toggleFav(a.tracks) },
     '-',
-    { label: 'Edit album info…', act: () => editTags(a.tracks) },
-    { label: 'Find album info online…', act: () => albumInfo(a.tracks) },
-    { label: 'Organize files…', act: () => organize(a.tracks) },
+    { label: 'Tags', sub: [
+      { label: 'Edit album info…', act: () => editTags(a.tracks) },
+      { label: 'Find album info online…', act: () => albumInfo(a.tracks) },
+      { label: 'Fix capitalization…', act: () => fixCapitalization(a.tracks) }] },
+    { label: 'Cover', sub: [
+      { label: 'Change cover…', act: () => imagePicker({ kind: 'album', key }) },
+      { label: 'Embed cover in the files', act: () => embedCovers([a], true) }] },
     { label: 'Download lyrics…', act: () => batchLyrics(a.tracks) },
-    { label: 'Change cover…', act: () => imagePicker({ kind: 'album', key }) },
-    { label: 'Embed cover in the files', act: () => embedCovers([a], true) },
-    { label: 'Fix capitalization…', act: () => fixCapitalization(a.tracks) },
-    { label: 'Copy to folder…', act: () => copyToFolder(a.tracks, a.title) },
-    { label: 'Show in Explorer', act: () => invoke('reveal', { path: realPath(S.tracks[a.tracks[0]]) }) },
+    { label: 'File', sub: [
+      { label: 'Show in Explorer', act: () => invoke('reveal', { path: realPath(S.tracks[a.tracks[0]]) }) },
+      { label: 'Copy to folder…', act: () => copyToFolder(a.tracks, a.title) },
+      { label: 'Organize files…', act: () => organize(a.tracks) }] },
   ]);
 }
 function playlistMenu(x, y, id) {
@@ -1291,8 +1304,9 @@ function playlistMenu(x, y, id) {
       ...(pl.folder ? [{ label: 'Out of the folder', act: () => movePlaylist(id, null) }] : []),
       ...((S.prefs.plFolders || []).length ? ['-'] : []),
       { label: 'New folder…', act: () => newPlaylistFolder(id) }] },
-    { label: 'Export as M3U…', act: () => exportM3U(id) },
-    { label: 'Copy to folder…', act: () => copyToFolder(idxs(), pl.name) },
+    { label: 'Export', sub: [
+      { label: 'Export as M3U…', act: () => exportM3U(id) },
+      { label: 'Copy to folder…', act: () => copyToFolder(idxs(), pl.name) }] },
     { label: 'Delete', act: () => deletePlaylist(id) },
   ]);
 }
@@ -1656,16 +1670,20 @@ $('#app-menu').onclick = e => {
   openMenu(r.left, r.bottom + 4, [
     { label: 'Add music folder…', act: addFolder },
     { label: 'Refresh library', act: () => rescan(), disabled: !S.prefs.folders.length },
-    { label: 'Import M3U playlist…', act: importM3U },
-    { label: 'New playlist', act: () => newPlaylist() },
-    { label: 'New playlist folder', act: () => newPlaylistFolder() },
+    { label: 'New', sub: [
+      { label: 'New playlist', act: () => newPlaylist() },
+      { label: 'New smart playlist…', act: () => editSmartPlaylist() },
+      { label: 'New playlist folder', act: () => newPlaylistFolder() }] },
+    { label: 'Import', sub: [
+      { label: 'Import M3U playlist…', act: importM3U },
+      { label: 'Import Spotify playlists…', act: () => importSpotify() },
+      { label: 'Import from iTunes or MusicBee…', act: () => importLibrary() }] },
+    { label: 'Tools', sub: [
+      { label: 'Library check', act: () => go({ view: 'health' }) },
+      { label: 'Find duplicates', act: () => go({ view: 'duplicates' }) },
+      { label: 'Sync a device…', act: () => syncDevice() },
+      ...(S.prefs.lastOrganize?.moves?.length ? [{ label: `Undo last organize (${S.prefs.lastOrganize.moves.length} files)`, act: () => undoOrganize() }] : [])] },
     '-',
-    { label: 'Library check', act: () => go({ view: 'health' }) },
-    { label: 'Find duplicates', act: () => go({ view: 'duplicates' }) },
-    { label: 'Import Spotify playlists…', act: () => importSpotify() },
-    { label: 'Import from iTunes or MusicBee…', act: () => importLibrary() },
-    { label: 'Sync a device…', act: () => syncDevice() },
-    ...(S.prefs.lastOrganize?.moves?.length ? [{ label: `Undo last organize (${S.prefs.lastOrganize.moves.length} files)`, act: () => undoOrganize() }] : []),
     { label: 'Sleep timer', sub: sleepItems() },
     '-',
     { label: 'Equalizer', act: () => go({ view: 'eq' }) },

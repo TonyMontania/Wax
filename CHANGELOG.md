@@ -4,14 +4,18 @@ What changed in each version of Wax, as you'd notice it in the app.
 
 ## Next version (not released yet)
 
+- **Settings in categories**: General, Library, Playback, Sound, Lyrics and images, Shortcuts, Accounts and About, with a search box that looks in all of them
+- **Shorter right-click menus**: songs, albums, playlists and the app menu group their actions (Go to, Tags, Lyrics, File…); nothing was removed
+- **Large lyrics**: a button in the lyrics panel makes them fill the main area, over the blurred cover, and back to the side. Wax remembers which one you use
+- **Albums and playlists** have their cover, blurred, behind the whole page
 - **A new logo**: a drop of green wax with a record's grooves pressed in
 - **A full tag editor**, like Mp3tag: every field (composer, comment, label, ISRC, BPM, credits, sorting…), the files' own extra fields, the embedded cover (replace or remove), the format and quality of each file, and a table to edit each song on its own. Several songs at once keep each one's value where they differ. Actions: number the tracks, replace text (also with regular expressions), fix capitalization, tags from file names, **rename files from their tags**, MusicBrainz
 - **Sync lyrics**, like LRCGET: play the song and press Enter as each line starts; nudge times, edit, add or remove lines, then save the `.lrc` (the song's own `.lrc` is rewritten where it is) and embed it if you want. From the lyrics panel or right-click a song → Sync lyrics
 - **No more "Various Artists"**: an album with guests shows the artist of its folder
 - **Smart playlists**: a playlist that fills itself from a rule (genre, years, stars, plays, date added, length, format…), with an order and a size; they follow your library as it changes. Make one from the sidebar (right-click → New smart playlist), from a preset (Most played, Recently added, Top rated, Never played…) or from a search
-- **Album info from several sources**: "Find album info online" (album menu, tag editor and library check) asks MusicBrainz, Deezer and Apple Music at once, plus Discogs with a personal token (Settings → Online info), and lists what each found. When MusicBrainz is busy, the others answer
+- **Album info from several sources**: "Find album info online" (album menu, tag editor and library check) asks MusicBrainz, Deezer and Apple Music at once, plus Discogs with a personal token (Settings → Accounts), and lists what each found. When MusicBrainz is busy, the others answer
 - **Fallbacks everywhere**: credits come from MusicBrainz, else Discogs, else Deezer; album covers from Deezer, else Apple Music; artist photos from Deezer, else Discogs; new releases from Deezer, else Apple Music. MusicBrainz answers are kept for 30 days, and a busy server is asked again with growing pauses
-- **Spanish interface** (Settings → Appearance → Language): menus, views, settings, dialogs and messages. Song, album and artist names are never translated; a few less common texts are still in English
+- **Spanish interface** (Settings → General → Language): menus, views, settings, dialogs and messages. Wax starts in Spanish when the system is in Spanish. Song, album and artist names are never translated
 - **Play on a TV or speaker**: Chromecast (Google TV, Nest speakers) and DLNA / UPnP devices (smart TVs, AV receivers, Sonos and many wireless speakers). The button next to the speed one lists what's on your network; the player controls, seeking and volume then drive the device. Formats it may not play are sent as MP3
 - **Sync a device**: keep a phone, an SD card or a USB stick up to date with chosen playlists, your Favorites or the whole library. Each sync copies only what's new or changed (optionally converted to MP3), writes the playlists, and removes what Wax put there before and you unselected; other files are never touched
 - **Import from iTunes or MusicBee**: play counts, stars, loved songs and playlists from their library XML, matched to your files by path, or by artist and title if the music moved (menu → Import from iTunes or MusicBee, or Settings → Library)
@@ -26,14 +30,14 @@ What changed in each version of Wax, as you'd notice it in the app.
 - **Zoom** the interface with Ctrl + / Ctrl − / Ctrl 0 or Ctrl + mouse wheel; Wax remembers it
 - **On this day** in Your Stats: what you played on this date in earlier years
 - Buttons with only an icon have names for screen readers, and moving with Tab shows where the focus is
-- **Phone remote**: Settings → Phone remote, scan the QR code and control Wax from your phone's browser on the same Wi-Fi: cover, play/pause, skip, seek, volume, favorite, stars, shuffle, repeat, the queue (tap a song to jump to it) and search your library to play or queue songs. Nothing to install on the phone; the code is the key
+- **Phone remote**: Settings → General → Phone remote, scan the QR code and control Wax from your phone's browser on the same Wi-Fi: cover, play/pause, skip, seek, volume, favorite, stars, shuffle, repeat, the queue (tap a song to jump to it) and search your library to play or queue songs. Nothing to install on the phone; the code is the key
 - **Song radio**: right-click a song → Go to song radio. With a Last.fm key it plays the songs Last.fm finds similar and songs by similar artists that are in your library; without one it goes by artist, genre and era. When it runs out it keeps going
 - Right-click the song in the player bar for its menu
 - **Search with filters**: `year:1990-1999`, `genre:metal`, `rating:>=4`, `plays:>10`, `added:<30d`, `length:>6:00`, `format:flac`, `is:favorite`, `-artist:…` to leave out. They work in every filter box too
 - **Wax picks up where you left it**: the song, the position in it, the list it was playing from and your queue come back when you open Wax again
 - Settings are saved right away when you close Wax (a change made just before closing could be lost)
 - **OPUS files play in Wax's own audio engine**: equalizer, AutoEQ, crossfeed, crossfade, gapless and exclusive mode work with them too
-- **Ratings in your files**: stars set in MusicBee, foobar2000 or Windows show up in Wax; turn on Settings → Save ratings in the files and Wax's stars go into the songs' tags too (MP3, FLAC, OGG)
+- **Ratings in your files**: stars set in MusicBee, foobar2000 or Windows show up in Wax; turn on Settings → Library → Save ratings in the files and Wax's stars go into the songs' tags too (MP3, FLAC, OGG)
 - Editing an MP3's tags no longer drops what Wax doesn't use (ratings from other programs, private data) or all but the last of several genres or artists
 - **Album folders right inside a music folder** (soundtracks, compilations) are one artist and one album, named after the folder, even when each song credits different people in its album-artist tag ("Written by: …")
 

@@ -88,16 +88,58 @@ const setRow = (title, desc, control) => `<div class="set-row"><div class="set-t
 const sw = (key, def = false) => `<label class="switch"><input type="checkbox" data-pref="${key}" ${(S.prefs[key] ?? def) ? 'checked' : ''}><span></span></label>`;
 const selectPref = (key, opts, def) => `<select class="sel" data-pref="${key}">${opts.map(([v, l]) => `<option value="${v}" ${(S.prefs[key] ?? def) == v ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
 
-VIEWS.settings = () => {
+/* One category at a time (the route's arg, so Back returns to it); searching looks in all of them */
+const SET_TABS = [['general', 'General'], ['library', 'Library'], ['playback', 'Playback'], ['sound', 'Sound'],
+  ['lyrics', 'Lyrics and images'], ['shortcuts', 'Shortcuts'], ['accounts', 'Accounts'], ['about', 'About']];
+let setQuery = '', setRoute = null;
+function paintSettings() {
+  const page = $('.settings', view); if (!page) return;
+  const q = norm(setQuery).trim(), tab = SET_TABS.some(([id]) => id === route.arg) ? route.arg : 'general';
+  page.classList.toggle('searching', !!q);
+  for (const sec of $$('[data-set]', page)) {
+    let hits = 0;
+    for (const r of $$('.set-row', sec)) {
+      const hit = !q || norm($('.set-t', r).textContent).includes(q);
+      r.hidden = !hit; if (hit) hits++;
+    }
+    sec.hidden = q ? !hits : sec.dataset.set !== tab;
+  }
+  $('.set-none', page).hidden = !q || $$('[data-set]', page).some(x => !x.hidden);
+  $$('[data-set-tab]', view).forEach(a => a.classList.toggle('on', !q && a.dataset.setTab === tab));
+}
+view.addEventListener('click', e => {
+  const a = e.target.closest('[data-set-tab]'); if (!a) return;
+  setQuery = ''; $('#set-q').value = ''; route.arg = a.dataset.setTab;
+  paintSettings(); view.scrollTop = 0;
+});
+view.addEventListener('input', e => { if (e.target.id === 'set-q') { setQuery = e.target.value; paintSettings(); } });
+
+VIEWS.settings = (_tab, r = {}) => {
+  if (r !== setRoute) { setRoute = r; setQuery = ''; }   // a redraw keeps the search, a new visit doesn't
+  queueMicrotask(() => { const i = $('#set-q'); if (i) { i.value = setQuery; paintSettings(); } });
   const p = S.prefs, analyzed = S.tracks.filter(t => S.loud[t.path]).length, withRg = S.tracks.filter(t => t.rg).length;
   const sc = p.shortcuts || {};
-  return `<div class="page-h"><h1>Settings</h1></div>
+  return `<div class="page-h set-head"><h1>Settings</h1><label class="filter"><span>${ic('search', 14)}</span><input id="set-q" placeholder="Search settings" spellcheck="false"></label></div>
+  <div class="set-page">
+  <nav class="set-nav">${SET_TABS.map(([id, l]) => `<a data-set-tab="${id}">${l}</a>`).join('')}</nav>
   <div class="settings">
+    <section data-set="general">
+    <h2>General</h2>
     <h3>Appearance</h3>
     ${setRow('Language', 'English or Spanish. Song, album and artist names stay as they are.', langPick())}
     ${setRow('Accent color', 'Buttons, progress bars and highlights.', accentSwatches())}
+    <h3>Window</h3>
+    ${setRow('Closing minimizes to the tray', 'Wax keeps playing next to the clock. To quit: right-click the icon → Exit.', sw('closeToTray', false))}
+    ${setRow('Start with Windows', 'Opens Wax when you sign in. If you move the Wax folder, open it once from the new place and it updates itself.', `<label class="switch"><input type="checkbox" data-autostart ${S.autostart ? 'checked' : ''}><span></span></label>`)}
+    ${setRow('Start minimized', 'When Windows opens it: minimized, or only in the tray if "Closing minimizes to the tray" is on.', sw('startMinimized', false))}
+    ${setRow('Shortcuts', 'A Start menu shortcut makes Wax show up in the Windows search, and from there you can pin it to Start or the taskbar. Keep the Wax folder in a fixed place (not a USB stick) so pins keep working.', `<button class="btn btn-ghost btn-sm" data-action="shortcut" data-arg="start">Add to Start menu</button> <button class="btn btn-ghost btn-sm" data-action="shortcut" data-arg="desktop">Desktop shortcut</button> <span class="lnk" data-action="pin-guide">Pinning to the taskbar</span>`)}
+    ${setRow('Notify on song change', "Only when Wax isn't in the foreground.", sw('notify', true))}
+    ${setRow('Mini player', 'A small always-on-top window with the cover and controls.', `<button class="btn btn-ghost btn-sm" data-action="mini">Open</button>`)}
+    ${remoteSettingsRow()}
+    </section>
 
-    <h3>Library</h3>
+    <section data-set="library">
+    <h2>Library</h2>
     ${setRow('Music folders', `${plural(p.folders.length, 'folder', 'folders')} · ${plural(S.tracks.length, 'song', 'songs')}`, `<button class="btn btn-ghost btn-sm" data-go="local">Manage</button>`)}
     ${setRow('Save ratings in the files', 'Your stars also go into the songs\' tags (MP3, FLAC, OGG), so MusicBee, foobar2000, Windows and your phone show them. Stars already in your files are read either way.', sw('writeRatings', false))}
     ${setRow('Detect new music automatically', 'Adds whatever you copy, move or delete in your folders to the library, without refreshing by hand.', sw('watchFolders', true))}
@@ -108,32 +150,38 @@ VIEWS.settings = () => {
     ${setRow('Sync a device', S.prefs.sync?.last ? `Last synced to <code>${esc(S.prefs.sync.dest)}</code> on ${new Date(S.prefs.sync.last).toLocaleDateString()}` : 'Keep a phone, an SD card or a USB stick up to date with your playlists: only what changed is copied each time.', `<button class="btn btn-ghost btn-sm" data-action="sync-device">Sync…</button>`)}
     ${setRow('iTunes and MusicBee', 'Brings your play counts, stars, loved songs and playlists. Pick the library XML: iTunes keeps "iTunes Music Library.xml" in its folder; MusicBee writes one with Preferences → Library → "export the library as iTunes XML".', `<button class="btn btn-ghost btn-sm" data-action="import-library">Import…</button>`)}
     ${setRow('Spotify playlists', `Export them with <span class="lnk" data-action="open-link" data-arg="https://exportify.app">exportify.app</span> (one CSV per playlist) and Wax rebuilds them with your files.`, `<button class="btn btn-ghost btn-sm" data-action="spotify-import">Import CSV…</button>`)}
+    </section>
 
-    <h3>Audio output</h3>
-    ${setRow('Device', `<span id="out-status">${esc(outStatus())}</span>`, `<select class="sel" id="out-device"><option value="">Windows default</option>${(S.devices || []).map(d => `<option ${d === S.prefs.outDevice ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select>`)}
-    ${setRow('Exclusive mode (WASAPI)', 'Wax takes the device for itself: the sound skips the Windows mixer (no system sounds, no Windows volume or effects). Other apps go silent while Wax is open.', `<label class="switch"><input type="checkbox" id="out-exclusive" ${S.prefs.exclusive ? 'checked' : ''}><span></span></label>`)}
-
-    <h3>Playback</h3>
+    <section data-set="playback">
+    <h2>Playback</h2>
     ${setRow('Crossfade between songs', `<span id="xf-v">${p.crossfade ? `${p.crossfade} s` : 'No crossfade (songs play back to back with no gaps)'}</span>`, `<input type="range" class="range" min="0" max="12" step="1" value="${p.crossfade || 0}" data-pref="crossfade">`)}
     ${setRow('Also crossfade consecutive tracks of the same album', 'When off, live and concept albums play with no gaps and no fades.', sw('xfadeSameAlbum', false))}
     ${analysisSettingsRows()}
+    ${setRow('Show the quality under the song', 'FLAC 24/96, MP3 320… Click it to see the signal path, from the file to the device.', sw('qualityBadge', true))}
+    ${setRow('Pick up long files where you left them', 'Audiobooks, podcasts and mixes over 20 minutes start where you stopped. They also keep their own playback speed (the 1× button in the player bar).', sw('resumeLong', true))}
+    ${setRow('Auto DJ', 'When the list or album ends, keeps playing similar music from your library.', sw('autoDJ', false))}
+    ${setRow('Auto DJ style', '', selectPref('autoDJMode', [['mix', 'Mix (artist, genre and era)'], ['artist', 'Same artist'], ['genre', 'Same genre'], ['era', 'Same era']], 'mix'))}
+    </section>
+
+    <section data-set="sound">
+    <h2>Sound</h2>
+    ${setRow('Device', `<span id="out-status">${esc(outStatus())}</span>`, `<select class="sel" id="out-device"><option value="">Windows default</option>${(S.devices || []).map(d => `<option ${d === S.prefs.outDevice ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select>`)}
+    ${setRow('Exclusive mode (WASAPI)', 'Wax takes the device for itself: the sound skips the Windows mixer (no system sounds, no Windows volume or effects). Other apps go silent while Wax is open.', `<label class="switch"><input type="checkbox" id="out-exclusive" ${S.prefs.exclusive ? 'checked' : ''}><span></span></label>`)}
+    ${setRow('Equalizer', eqState().enabled ? `On · ${esc(eqState().preset)}` : 'Off', `<button class="btn btn-ghost btn-sm" data-go="eq">Open</button>`)}
     ${setRow('Normalize volume', 'Make every song play at a similar volume (ReplayGain).', selectPref('normalize', [['off', 'Off'], ['track', 'Per track'], ['album', "Per album (keeps the album's dynamics)"]], 'off'))}
     ${setRow('Preamp', `<span id="pre-v">${fmtDb(p.preamp || 0)}</span>`, `<input type="range" class="range" min="-6" max="6" step="0.5" value="${p.preamp || 0}" data-pref="preamp">`)}
     ${setRow('Prevent clipping', "Never raises the volume beyond the song's peak.", sw('preventClip', true))}
     ${setRow('Analyze library volume', `<span id="loud-status">${withRg} with ReplayGain tags · ${analyzed} analyzed by Wax</span>`, `<button class="btn btn-ghost btn-sm" data-action="loudness-scan">${S.loudScanning ? 'Stop' : 'Analyze'}</button>`)}
     ${setRow('Save the analysis in the files', 'Writes ReplayGain tags to the analyzed songs that have none, so other players use them too.', `<button class="btn btn-ghost btn-sm" data-action="rg-write">Write tags…</button>`)}
-    ${setRow('Equalizer', eqState().enabled ? `On · ${esc(eqState().preset)}` : 'Off', `<button class="btn btn-ghost btn-sm" data-go="eq">Open</button>`)}
-    ${setRow('Show the quality under the song', 'FLAC 24/96, MP3 320… Click it to see the signal path, from the file to the device.', sw('qualityBadge', true))}
-    ${setRow('Pick up long files where you left them', 'Audiobooks, podcasts and mixes over 20 minutes start where you stopped. They also keep their own playback speed (the 1× button in the player bar).', sw('resumeLong', true))}
-    ${setRow('Auto DJ', 'When the list or album ends, keeps playing similar music from your library.', sw('autoDJ', false))}
-    ${setRow('Auto DJ style', '', selectPref('autoDJMode', [['mix', 'Mix (artist, genre and era)'], ['artist', 'Same artist'], ['genre', 'Same genre'], ['era', 'Same era']], 'mix'))}
+    </section>
 
+    <section data-set="lyrics">
+    <h2>Lyrics and images</h2>
     <h3>Lyrics</h3>
     ${setRow('Search lyrics online (LRCLIB)', "When there's no .lrc next to the song and no lyrics in the tags.", sw('lyricsOnline', true))}
     ${setRow('Save .lrc automatically', 'When lyrics are found on LRCLIB, saves them next to the song (like LRCGET).', sw('saveLrc', false))}
     ${setRow('Embed lyrics in the file automatically', '', sw('embedLyrics', false))}
     ${setRow('Download lyrics for the whole library', 'For every song without lyrics, like LRCGET.', `<button class="btn btn-ghost btn-sm" data-action="lyrics-all">Download…</button>`)}
-
     <h3>Images</h3>
     ${setRow('Find missing album covers online', 'For albums without a cover (from Deezer or Apple Music).', sw('fetchCovers', true))}
     ${setRow('Save downloaded covers as cover.jpg', "In each album's folder.", sw('saveCovers', false))}
@@ -141,21 +189,17 @@ VIEWS.settings = () => {
     ${setRow('Search for images again', 'In case you added images or something changed.', `<button class="btn btn-ghost btn-sm" data-action="clear-images">Search again</button>`)}
     ${setRow('Clean the image cache', "Deletes saved covers and photos of albums and artists that aren't in your library anymore, and images you replaced. Your music folders aren't touched. It also runs by itself once a week.", `<button class="btn btn-ghost btn-sm" data-action="clean-images">Clean</button>`)}
     ${setRow('Embed covers in the files', "For albums whose cover is only an image in the folder (or online). It's in the library check.", `<button class="btn btn-ghost btn-sm" data-go="health">Open</button>`)}
+    </section>
 
-    <h3>Window</h3>
-    ${setRow('Closing minimizes to the tray', 'Wax keeps playing next to the clock. To quit: right-click the icon → Exit.', sw('closeToTray', false))}
-    ${setRow('Start with Windows', 'Opens Wax when you sign in. If you move the Wax folder, open it once from the new place and it updates itself.', `<label class="switch"><input type="checkbox" data-autostart ${S.autostart ? 'checked' : ''}><span></span></label>`)}
-    ${setRow('Start minimized', 'When Windows opens it: minimized, or only in the tray if "Closing minimizes to the tray" is on.', sw('startMinimized', false))}
-    ${setRow('Shortcuts', 'A Start menu shortcut makes Wax show up in the Windows search, and from there you can pin it to Start or the taskbar. Keep the Wax folder in a fixed place (not a USB stick) so pins keep working.', `<button class="btn btn-ghost btn-sm" data-action="shortcut" data-arg="start">Add to Start menu</button> <button class="btn btn-ghost btn-sm" data-action="shortcut" data-arg="desktop">Desktop shortcut</button> <span class="lnk" data-action="pin-guide">Pinning to the taskbar</span>`)}
-    ${setRow('Notify on song change', "Only when Wax isn't in the foreground.", sw('notify', true))}
-    ${setRow('Mini player', 'A small always-on-top window with the cover and controls.', `<button class="btn btn-ghost btn-sm" data-action="mini">Open</button>`)}
-    ${remoteSettingsRow()}
-
-    <h3>Global keyboard shortcuts</h3>
+    <section data-set="shortcuts">
+    <h2>Shortcuts</h2>
     <p class="sub">They work even when Wax is minimized. Click a shortcut and press the new combination (Delete to clear it).</p>
     ${SHORTCUT_ACTIONS.map(([a, l]) => setRow(l, '', `<input class="kbd" readonly data-shortcut="${a}" value="${esc(accelLabel(sc[a] || ''))}" placeholder="No shortcut">`)).join('')}
     ${setRow('', '', `<button class="btn btn-ghost btn-sm" data-action="shortcuts-default">Reset shortcuts</button>`)}
+    </section>
 
+    <section data-set="accounts">
+    <h2>Accounts</h2>
     <h3>Scrobbling</h3>
     ${setRow('ListenBrainz', p.lbUser ? `Connected as <b>${esc(p.lbUser)}</b>` : 'Paste your token (listenbrainz.org → Settings → User token).',
       p.lbUser ? `<button class="btn btn-ghost btn-sm" data-action="lb-off">Disconnect</button>`
@@ -165,7 +209,6 @@ VIEWS.settings = () => {
       p.lastfmUser ? `<button class="btn btn-ghost btn-sm" data-action="lf-off">Disconnect</button>`
         : `<input class="txt" id="lf-key" data-pref-text="lastfmKey" placeholder="API key" value="${esc(p.lastfmKey || '')}" spellcheck="false"> <input class="txt" id="lf-secret" placeholder="Shared secret" value="${esc(p.lastfmSecret || '')}" spellcheck="false"> <button class="btn btn-ghost btn-sm" data-action="lf-on">${S.lfToken ? 'I authorized it' : 'Connect'}</button>`)}
     <p class="sub">A play is scrobbled after 30 seconds and half of the song (or 4 minutes). When offline, plays are queued and sent later.</p>
-
     <h3>Last.fm</h3>
     ${p.lastfmKey ? '' : `<p class="sub">These need your Last.fm API key (above). Popular songs, related artists, bios and tags only need the key; loved tracks and history also need you to connect.</p>`}
     ${setRow('Artist and album info', 'Popular songs, related artists, biographies and album descriptions.', sw('lfInfo', true))}
@@ -173,21 +216,23 @@ VIEWS.settings = () => {
     ${setRow('Use Last.fm tags as genres', 'For songs without a genre in their tags (files are not changed).', sw('lfGenres', false) + (p.lfGenres ? ` <button class="btn btn-ghost btn-sm" data-action="lf-tags">Update</button>` : ''))}
     ${setRow('Import your loved tracks', 'Adds the songs you loved on Last.fm to Your Favorites.', `<button class="btn btn-ghost btn-sm" data-action="lf-loved" ${p.lastfmUser ? '' : 'disabled'}>Import</button>`)}
     ${setRow('Import your listening history', p.lfHistory ? `Imported: ${plural(p.lfHistory, 'play', 'plays')}. Running it again only adds older plays.` : 'Your scrobbles before using Wax, for Your Stats and the play counts.', `<button class="btn btn-ghost btn-sm" data-action="lf-history" ${p.lastfmUser ? '' : 'disabled'}>Import</button>`)}
-
     <h3>Online info</h3>
     <p class="sub">Album info, covers, credits and new releases come from MusicBrainz, Deezer and Apple Music at once, so when one of them is down the others answer.</p>
     ${setRow('Discogs (optional)', `Adds Discogs to album info, credits and artist photos. Needs a personal token (free): <span class="lnk" data-action="open-link" data-arg="https://www.discogs.com/settings/developers">discogs.com/settings/developers</span> → Generate new token.`, `<input class="txt" data-pref-text="discogsToken" value="${esc(p.discogsToken || '')}" placeholder="Personal token" spellcheck="false">`)}
-
     <h3>Discord</h3>
     ${setRow('Show what you listen to on Discord', `Needs the ID of a Discord application of your own (free): <span class="lnk" data-action="open-link" data-arg="https://discord.com/developers/applications">discord.com/developers</span> · <span class="lnk" data-action="discord-guide">How do I get it?</span>`, sw('discord', false))}
     ${setRow('Application ID', '', `<input class="txt" data-pref-text="discordId" value="${esc(p.discordId || '')}" placeholder="123456789012345678" spellcheck="false">`)}
+    </section>
 
-    <h3>About</h3>
+    <section data-set="about">
+    <h2>About</h2>
     ${setRow(`Wax ${esc(S.appInfo?.version || '')}`, `${esc(installLabel())} · <span id="upd-status">${esc(updateStatus())}</span>`, updateButton())}
     ${setRow('Check for updates automatically', 'When Wax starts. Updates install in the same place Wax is.', sw('autoUpdate', true))}
     ${setRow('Program folder', `<code>${esc(S.appInfo?.appDir || '')}</code>`, `<button class="btn btn-ghost btn-sm" data-action="open-app">Open</button>`)}
     ${setRow('Data folder', `Library, playlists, settings and image cache: <code>${esc(S.appInfo?.dataDir || 'data')}</code>`, `<button class="btn btn-ghost btn-sm" data-action="open-data">Open</button>`)}
-  </div>`;
+    </section>
+    <p class="sub set-none">No setting matches.</p>
+  </div>  </div>`;
 };
 
 function applyPref(key) {
