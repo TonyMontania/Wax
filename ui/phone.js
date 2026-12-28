@@ -46,7 +46,7 @@ function phoneDialog() {
   const r = Phone.info; if (!r) return;
   dialog(`<h2>Wax on your phone</h2>
     <div class="rm-box"><div class="rm-qr">${r.qr}</div>
-      <div><p>Scan the code with your phone's camera, on the same Wi-Fi as this computer, and tap "Open in Wax".</p>
+      <div><p>With the app on your phone: open it and tap "Scan the code".</p><p>Without it: scan with the phone's camera to install it. The phone has to be on the same Wi-Fi as this computer.</p>
       <p class="rm-url"><code>${esc(r.url.replace(/#.*/, ''))}</code></p>
       <p class="sub">The code is the key to your music: show it only to your own phones. To disconnect them all, make a new code.</p></div></div>
     <div class="btns"><button class="btn btn-ghost" data-d="new">New code</button><button class="btn btn-ghost" data-d="copy">Copy the address</button><span class="grow"></span><button class="btn btn-green" data-d="ok">Done</button></div>`, 'wide');

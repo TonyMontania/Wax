@@ -37,5 +37,6 @@ android {
 dependencies {
     implementation("androidx.media3:media3-exoplayer:1.8.0")
     implementation("androidx.media3:media3-session:1.8.0")
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")   // reads the QR code, on the phone itself
     testImplementation("junit:junit:4.13.2")
 }

@@ -197,8 +197,9 @@ function hits(q) {
 }
 function pairPage() {
   $('#nav').hidden = true;
-  $('#view').innerHTML = empty('<img src="/logo.png" width="96" height="96"><br>Wax', `${tr('On your computer: Wax → Settings → General → Wax on your phone. Scan the QR code with the camera and tap "Open in Wax".', 'En tu computadora: Wax → Configuración → General → Wax en el celular. Escanea el código QR con la cámara y toca "Abrir en Wax".')}</p>
-    <input type="text" id="link" placeholder="${tr('Or paste the address here', 'O pega la dirección aquí')}"><p><button class="btn main" data-link="1">${tr('Connect', 'Conectar')}</button>`);
+  $('#view').innerHTML = empty('<img src="/logo.png" width="96" height="96"><br>Wax', `${tr('On your computer: Wax → Settings → General → Wax on your phone. Then scan the QR code it shows.', 'En tu computadora: Wax → Configuración → General → Wax en el celular. Después escanea el código QR que aparece.')}</p>
+    <p style="margin:20px 0"><button class="btn main" data-scan="1" style="color:#fff">${tr('Scan the code', 'Escanear el código')}</button></p>
+    <input type="text" id="link" placeholder="${tr('Or paste the address here', 'O pega la dirección aquí')}"><p><button class="btn" data-link="1">${tr('Connect', 'Conectar')}</button>`);
 }
 
 function draw(same = false) {
@@ -428,6 +429,11 @@ function albumMenu(a) {
     [tr('Add to queue', 'Agregar a la cola'), '', () => { Native.add(l, false); toast(tr('Added to the queue', 'Agregado a la cola')); }],
     [tr('Download', 'Descargar'), '', () => askDownload(a.songs)], [tr('Go to artist', 'Ir al artista'), '', () => go('artist', a.a)]], songsN(a.songs.length));
 }
+// The address of the QR code: http://<computer>/#<key>
+function connect(address, wrong) {
+  const m = address.trim().match(/^(?:https?:\/\/)?([^/#]+)\/?#([0-9a-f]{32})$/i);
+  if (m) { toast(tr('Connecting…', 'Conectando…')); Native.pair(m[1], m[2]); } else toast(wrong);
+}
 function askPair(p) {
   sheet(tr('Connect with this computer?', '¿Conectar con esta computadora?'), [[tr('Connect', 'Conectar'), p.host, () => { toast(tr('Connecting…', 'Conectando…')); Native.pair(p.host, p.key); }], [tr('Cancel', 'Cancelar'), '', () => {}]],
     tr('Only accept if you just scanned the code in Wax.', 'Acepta solo si acabas de escanear el código en Wax.'));
@@ -461,7 +467,8 @@ document.addEventListener('click', e => {
   else if (at('cancel')) Native.cancel();
   else if (at('refresh')) { Native.refresh(); toast(tr('Looking for the computer…', 'Buscando la computadora…')); }
   else if (at('forget')) sheet(tr('Disconnect from your computer?', '¿Desconectar de tu computadora?'), [[tr('Disconnect', 'Desconectar'), '', () => { Native.forget(); location.reload(); }], [tr('Cancel', 'Cancelar'), '', () => {}]], tr('Your downloads stay on the phone.', 'Tus descargas quedan en el teléfono.'));
-  else if (at('link')) { const m = $('#link').value.trim().match(/^(?:https?:\/\/)?([^/#]+)\/?#([0-9a-f]{32})$/i); if (m) { toast(tr('Connecting…', 'Conectando…')); Native.pair(m[1], m[2]); } else toast(tr("That isn't Wax's address", 'Esa no es la dirección de Wax')); }
+  else if (at('scan')) Native.scan(tr('Point at the code Wax shows on your computer', 'Apunta al código que muestra Wax en tu computadora'));
+  else if (at('link')) connect($('#link').value, tr("That isn't Wax's address", 'Esa no es la dirección de Wax'));
 });
 document.addEventListener('input', e => { if (e.target.id === 'q') { route.a = e.target.value; lists = []; growing = []; $('#hits').innerHTML = hits(route.a); document.querySelectorAll('[data-grow]').forEach(x => grower.observe(x)); } });
 document.addEventListener('change', e => { const k = e.target.dataset.set; if (k) { info[k] = +e.target.value; Native.set(k, info[k]); } });
@@ -484,6 +491,7 @@ const wax = {
     else if (what === 'online') { if (online !== v) { online = v; if (route.v !== 'search') draw(true); } }
     else if (what === 'library') loadLibrary();
     else if (what === 'pair') askPair(v);
+    else if (what === 'scan') connect(v, tr("That isn't Wax's code", 'Ese no es el código de Wax'));
     else if (what === 'paired') { if (v) { info = JSON.parse(Native.info()); online = true; draw(); loadLibrary(); toast(tr('Connected', 'Conectado')); } else toast(tr("Couldn't connect. The phone has to be on the same Wi-Fi as the computer.", 'No se pudo conectar. El teléfono tiene que estar en la misma Wi-Fi que la computadora.')); }
     else if (what === 'queue') sheet(tr('Play queue', 'Cola de reproducción'), v.map(x => [song(x.id)?.t || '?', song(x.id)?.a, () => control('jump', x.i)]));
   },

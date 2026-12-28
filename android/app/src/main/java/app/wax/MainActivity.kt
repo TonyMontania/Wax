@@ -27,6 +27,7 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
+import com.google.zxing.integration.android.IntentIntegrator
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
@@ -129,6 +130,12 @@ class MainActivity : Activity(), Player.Listener {
     }
     @Volatile private var pending: JSONObject? = null
 
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(request: Int, result: Int, data: Intent?) {
+        super.onActivityResult(request, result, data)
+        IntentIntegrator.parseActivityResult(request, result, data)?.contents?.let { say("scan", JSONObject.quote(it)) }
+    }
+
     private fun refresh() {
         if (!Wax.paired) return
         work.execute {
@@ -196,6 +203,14 @@ class MainActivity : Activity(), Player.Listener {
                 val ok = Wax.pair(host, key)
                 say("paired", ok)
                 if (ok) Images.syncAll()
+            }
+        }
+
+        /** The camera, to read the QR code; what it says comes back as `scan` */
+        @JavascriptInterface fun scan(prompt: String) {
+            main.post {
+                IntentIntegrator(this@MainActivity).setDesiredBarcodeFormats(IntentIntegrator.QR_CODE).setPrompt(prompt)
+                    .setBeepEnabled(false).setOrientationLocked(false).initiateScan()
             }
         }
 

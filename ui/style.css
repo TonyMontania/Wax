@@ -435,18 +435,31 @@ code { background: #282828; padding: 1px 6px; border-radius: 3px; font-size: 12p
 .sub.warn { color: #f0b232; margin-bottom: 16px; }
 
 /* Ajustes */
-.set-head { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
-.set-head h1 { margin: 0; }
 .set-page { display: flex; gap: 40px; align-items: flex-start; }
-.set-nav { position: sticky; top: 8px; width: 170px; flex: none; }
+.set-nav { position: sticky; top: 8px; width: 210px; flex: none; }
+.set-nav .filter { width: auto; margin-bottom: 12px; }
 .set-nav a { display: block; padding: 8px 14px; font-size: 14px; font-weight: 600; color: var(--mut); border-left: 4px solid transparent; }
 .set-nav a:hover { color: #fff; }
 .set-nav a.on { color: #fff; border-color: var(--green); background: #222; }
-.settings { flex: 1; min-width: 0; max-width: 900px; padding-bottom: 40px; }
+/* As many columns as fit: a wide window is used without pulling each setting away from its switch */
+.settings { flex: 1; min-width: 0; padding-bottom: 40px; }
+.settings section { columns: 520px; column-gap: 48px; }
+.settings h2, .settings h2 + .sub { column-span: all; }
+.set-group, .set-row { break-inside: avoid; }
+.settings.searching { columns: 520px; column-gap: 48px; }
+.settings.searching section { columns: auto; }
+.settings.searching h2 { column-span: none; break-after: avoid; }
+@media (max-width: 1100px) {
+  .set-page { gap: 24px; }
+  .set-page .set-row { flex-wrap: wrap; row-gap: 8px; }
+  .set-c { margin-left: auto; max-width: 100%; }
+  #player { grid-template-columns: minmax(0, 1fr) minmax(0, 36%) auto; }
+}
+.settings .set-group h3 { margin-top: 0; padding-top: 14px; }
 .settings [hidden] { display: none; }
 .settings h2 { font-size: 24px; margin-bottom: 4px; }
-.settings.searching h3, .settings.searching section > .sub { display: none; }
-.settings.searching h2 { font-size: 15px; color: var(--mut); margin-top: 22px; }
+.settings.searching h3, .settings.searching section .sub { display: none; }
+.settings.searching h2 { font-size: 15px; color: var(--mut); padding-top: 14px; }
 .settings h3 { font-size: 16px; margin: 22px 0 4px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
 .settings .sub { margin: 6px 0; color: var(--mut); font-size: 13px; }
 .set-row { display: flex; align-items: center; gap: 24px; padding: 10px 0; border-bottom: 1px solid #222; }
@@ -665,7 +678,7 @@ code { background: #282828; padding: 1px 6px; border-radius: 3px; font-size: 12p
 .form textarea:focus { border-color: #888; }
 
 /* Accent color */
-.swatches { display: flex; gap: 8px; }
+.swatches { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .sw-c { width: 26px; height: 26px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; }
 .sw-c.on { border-color: #fff; box-shadow: 0 0 0 2px #181818 inset; }
 

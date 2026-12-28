@@ -92,6 +92,13 @@ const selectPref = (key, opts, def) => `<select class="sel" data-pref="${key}">$
 const SET_TABS = [['general', 'General'], ['library', 'Library'], ['playback', 'Playback'], ['sound', 'Sound'],
   ['lyrics', 'Lyrics and images'], ['shortcuts', 'Shortcuts'], ['accounts', 'Accounts'], ['about', 'About']];
 let setQuery = '', setRoute = null;
+// Each title with its settings, so a wide window can put them in columns without splitting them
+function groupSettings() {
+  for (const h of $$('.settings h3', view)) {
+    const g = document.createElement('div'); g.className = 'set-group'; h.before(g);
+    let n = h; do { const next = n.nextElementSibling; g.append(n); n = next; } while (n && n.tagName !== 'H3');
+  }
+}
 function paintSettings() {
   const page = $('.settings', view); if (!page) return;
   const q = norm(setQuery).trim(), tab = SET_TABS.some(([id]) => id === route.arg) ? route.arg : 'general';
@@ -116,12 +123,12 @@ view.addEventListener('input', e => { if (e.target.id === 'set-q') { setQuery = 
 
 VIEWS.settings = (_tab, r = {}) => {
   if (r !== setRoute) { setRoute = r; setQuery = ''; }   // a redraw keeps the search, a new visit doesn't
-  queueMicrotask(() => { const i = $('#set-q'); if (i) { i.value = setQuery; paintSettings(); } });
+  queueMicrotask(() => { const i = $('#set-q'); if (i) { i.value = setQuery; groupSettings(); paintSettings(); } });
   const p = S.prefs, analyzed = S.tracks.filter(t => S.loud[t.path]).length, withRg = S.tracks.filter(t => t.rg).length;
   const sc = p.shortcuts || {};
-  return `<div class="page-h set-head"><h1>Settings</h1><label class="filter"><span>${ic('search', 14)}</span><input id="set-q" placeholder="Search settings" spellcheck="false"></label></div>
+  return `<div class="page-h"><h1>Settings</h1></div>
   <div class="set-page">
-  <nav class="set-nav">${SET_TABS.map(([id, l]) => `<a data-set-tab="${id}">${l}</a>`).join('')}</nav>
+  <nav class="set-nav"><label class="filter"><span>${ic('search', 14)}</span><input id="set-q" placeholder="Search settings" spellcheck="false"></label>${SET_TABS.map(([id, l]) => `<a data-set-tab="${id}">${l}</a>`).join('')}</nav>
   <div class="settings">
     <section data-set="general">
     <h2>General</h2>
