@@ -19,6 +19,7 @@ import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.ShuffleOrder
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.session.CacheBitmapLoader
@@ -30,6 +31,16 @@ import java.io.File
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+
+/** Shuffled, the song playing goes first: what the order has before it would never be heard */
+fun shuffled(count: Int, current: Int): List<Int> = listOf(current) + (0 until count).filter { it != current }.shuffled()
+
+/** The order after adding [n] songs at [at]: they play after the song [after], or at the end */
+fun inserted(order: List<Int>, at: Int, n: Int, after: Int?): List<Int> {
+    val place = if (after == null) order.size else order.indexOf(after) + 1
+    val moved = order.map { if (it >= at) it + n else it }
+    return moved.take(place) + (at until at + n) + moved.drop(place)
+}
 
 /** The one player of the app. The page asks for songs; the service keeps it alive with the screen off. */
 @OptIn(UnstableApi::class)
@@ -77,8 +88,26 @@ object WaxPlayer {
             .build()
             .apply {
                 addListener(Rescue(this))
+                addListener(object : Player.Listener {
+                    // Also when it's the notification or the car that turns it on
+                    override fun onShuffleModeEnabledChanged(on: Boolean) { if (on) shuffle() }
+                })
                 preloadConfiguration = ExoPlayer.PreloadConfiguration(10_000_000)   // the start of the next song, so it changes at once
             }
+    }
+
+    private fun setOrder(order: List<Int>) = exo.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(order.toIntArray(), System.nanoTime()))
+
+    fun shuffle() { if (exo.mediaItemCount > 0) setOrder(shuffled(exo.mediaItemCount, exo.currentMediaItemIndex)) }
+
+    /** Right after the song playing, or at the end; shuffled too */
+    fun add(items: List<MediaItem>, next: Boolean) {
+        val t = exo.currentTimeline
+        val order = generateSequence(t.getFirstWindowIndex(true)) { t.getNextWindowIndex(it, Player.REPEAT_MODE_OFF, true) }.takeWhile { it != C.INDEX_UNSET }.toList()
+        val current = exo.currentMediaItemIndex.takeIf { next && order.isNotEmpty() }
+        val at = if (current == null) order.size else current + 1
+        exo.addMediaItems(at, items)
+        setOrder(inserted(order, at, items.size, current))
     }
 
     /** A format this phone can't play is asked for again as MP3; if that fails too, the next song */

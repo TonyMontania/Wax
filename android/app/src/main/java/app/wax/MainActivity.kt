@@ -225,6 +225,7 @@ class MainActivity : Activity(), Player.Listener {
                 main.post {
                     player.shuffleModeEnabled = shuffle
                     player.setMediaItems(items, index, 0)
+                    if (shuffle) WaxPlayer.shuffle()
                     player.prepare()
                     player.play()
                     order = n
@@ -238,7 +239,7 @@ class MainActivity : Activity(), Player.Listener {
             orders.execute {
                 val items = items(songs)
                 main.post {
-                    if (next && player.mediaItemCount > 0) player.addMediaItems(player.currentMediaItemIndex + 1, items) else player.addMediaItems(items)
+                    WaxPlayer.add(items, next)
                     if (player.playbackState == Player.STATE_IDLE) player.prepare()
                 }
             }
