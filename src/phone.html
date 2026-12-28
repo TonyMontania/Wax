@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wax on your phone</title>
+<style>
+  body { margin: 0; min-height: 100vh; background: #121212; color: #fff; font: 16px/1.5 system-ui, sans-serif; display: grid; place-content: center; text-align: center; padding: 24px; box-sizing: border-box; }
+  h1 { font-size: 26px; margin: 0 0 8px; }
+  p { color: #b3b3b3; max-width: 320px; margin: 0 auto 24px; }
+  a { display: block; max-width: 300px; margin: 0 auto 14px; padding: 14px; border-radius: 99px; color: #fff; font-weight: 700; text-decoration: none; border: 1px solid #727272; }
+  a.main { background: #1db954; border-color: #1db954; }
+  [hidden] { display: none; }
+</style>
+<h1 data-es="Wax en tu celular">Wax on your phone</h1>
+<p data-es="Instala la aplicación y después conéctala con esta computadora.">Install the app, then connect it to this computer.</p>
+<a href="/wax.apk" {{apk}} data-es="1. Instalar la aplicación (Android)">1. Install the app (Android)</a>
+<a class="main" id="open" href="#" data-es="Abrir en Wax">Open in Wax</a>
+<script>
+  // The key is after the # and never leaves the phone
+  document.getElementById('open').href = 'wax://pair?host=' + encodeURIComponent(location.host) + '&key=' + encodeURIComponent(location.hash.slice(1));
+  if (navigator.language.startsWith('es')) document.querySelectorAll('[data-es]').forEach(e => { e.textContent = e.dataset.es; });
+</script>
+</html>

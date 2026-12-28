@@ -75,6 +75,7 @@
     pick_csv_files: () => [{ name: 'My Spotify mix', text: 'Track URI,Track Name,Artist Name(s),Album Name,Track Duration (ms)\n' + tracks.slice(0, 6).map(t => `x,"${t.title}","${t.artist}","${t.album}",${t.duration * 1000}`).join('\n') + '\nx,Missing Song,Nobody,Nothing,200000' }],
     audio_devices: () => ['Speakers (Realtek(R) Audio)', 'Headphones (USB DAC)'], audio_output: ({ device, exclusive }) => ({ device: device || 'Speakers (Realtek(R) Audio)', rate: 48000, exclusive, format: exclusive ? '32-bit' : '' }), audio_crossfeed: () => {},
     party_host: () => ({ port: 47800, code: 'K7QM2D-XHPRTA-9WEN4B', link: 'http://192.168.1.37:47800/?k=a1b2c3d4e5', ip: '192.168.1.37', ipv6Code: 'FAAGBA-4S6RQA-AAAAAA-AAAAAA-AA4X5C-D2U4Y', ipv6Link: 'http://[2800:810:4e2:1a7::5c3]:47800/?k=a1b2c3d4e5' }),
+    phone_start: () => ({ url: 'http://192.168.1.37:47960/#0123456789abcdef0123456789abcdef', key: '0123456789abcdef0123456789abcdef', qr: '<svg viewBox="0 0 10 10"><path d="M0 0h10v10H0z" fill="#fff"/></svg>' }), phone_stop: () => {}, phone_library: ({ library }) => { window.phoneLib = library; },
     party_update: () => {}, party_catalog: () => {}, party_stop: () => {}, party_leave: () => {}, party_clock: () => ({ offset: 0, rtt: 4 }),
     party_join: () => { const song = (t, id) => ({ id, title: t.title, artist: t.artist, album: t.album, duration: t.duration, ext: 'flac', startMs: 0, endMs: 0 });
       return { seq: 2, at: Date.now() - 42000, now: Date.now(), ended: false, name: 'Tony', track: song(tracks[5], 5), posMs: 0, paused: false,

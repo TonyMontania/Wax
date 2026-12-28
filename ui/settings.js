@@ -135,6 +135,7 @@ VIEWS.settings = (_tab, r = {}) => {
     ${setRow('Shortcuts', 'A Start menu shortcut makes Wax show up in the Windows search, and from there you can pin it to Start or the taskbar. Keep the Wax folder in a fixed place (not a USB stick) so pins keep working.', `<button class="btn btn-ghost btn-sm" data-action="shortcut" data-arg="start">Add to Start menu</button> <button class="btn btn-ghost btn-sm" data-action="shortcut" data-arg="desktop">Desktop shortcut</button> <span class="lnk" data-action="pin-guide">Pinning to the taskbar</span>`)}
     ${setRow('Notify on song change', "Only when Wax isn't in the foreground.", sw('notify', true))}
     ${setRow('Mini player', 'A small always-on-top window with the cover and controls.', `<button class="btn btn-ghost btn-sm" data-action="mini">Open</button>`)}
+    ${phoneSettingsRows()}
     ${remoteSettingsRow()}
     </section>
 
@@ -251,6 +252,8 @@ function applyPref(key) {
     case 'waveform': analyzeCurrent(); break;
     case 'bpmCols': songCols(); break;
     case 'smartFade': syncNext(); break;
+    case 'phone': if (S.prefs.phone) phoneStart(true); else phoneStop(); break;
+    case 'phoneAway': phoneStart(); break;
     case 'remote': if (S.prefs.remote) remoteStart(true).then(rerenderSettings); else { remoteStop(); rerenderSettings(); } break;
   }
 }

@@ -30,6 +30,7 @@ mod lyrics;
 mod online;
 mod opus;
 mod party;
+mod phone;
 mod player;
 mod remote;
 mod tags;
@@ -431,6 +432,10 @@ fn main() {
             remote::remote_start,
             remote::remote_stop,
             remote::remote_update,
+            phone::phone_start,
+            phone::phone_stop,
+            phone::phone_library,
+            phone::phone_info,
             party::party_host,
             party::party_update,
             party::party_catalog,

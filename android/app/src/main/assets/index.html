@@ -1,0 +1,330 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Wax</title>
+<style>
+  :root { --bg: #121212; --card: #181818; --bar: #282828; --mut: #b3b3b3; --green: #1db954; }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; background: var(--bg); color: #fff; font: 15px/1.4 system-ui, sans-serif; overflow: hidden; user-select: none; }
+  body { display: flex; flex-direction: column; }
+  button { font: inherit; color: inherit; background: none; border: 0; }
+  svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; display: block; flex: none; }
+  svg.f { fill: currentColor; stroke: none; }
+  [hidden] { display: none !important; }
+  .mut { color: var(--mut); } .sm { font-size: 13px; } .one { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #view { flex: 1; overflow-y: auto; padding: 0 16px 24px; }
+  #off { background: #333; text-align: center; font-size: 13px; padding: 6px 12px; }
+  h1 { font-size: 26px; padding: 20px 0 14px; } h2 { font-size: 19px; margin: 24px 0 12px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 16px; }
+  .shelf { display: flex; gap: 14px; overflow-x: auto; margin: 0 -16px; padding: 0 16px; scrollbar-width: none; } .shelf .card { width: 140px; flex: none; }
+  .cv { aspect-ratio: 1; background: #282828; position: relative; overflow: hidden; } .cv img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .card .cv { margin-bottom: 8px; } .card .one { font-size: 14px; font-weight: 600; } .card .mut { font-size: 12px; font-weight: 400; }
+  .row { display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 6px 0; } .row .g { flex: 1; min-width: 0; } .row .cv { width: 46px; flex: none; } .row .n { width: 24px; text-align: center; color: var(--mut); flex: none; }
+  .row.on .t { color: var(--green); } .row.no { opacity: .4; } .row .dl { color: var(--green); } .row .dl svg { width: 15px; height: 15px; } .row > button { padding: 10px 0 10px 8px; color: var(--mut); }
+  .hero { position: relative; text-align: center; padding: 26px 0 16px; margin: 0 -16px; overflow: hidden; }
+  .hero .blur { position: absolute; inset: -60px; background: center / cover; filter: blur(50px) brightness(.5); z-index: -1; } .hero::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 30%, var(--bg)); z-index: -1; }
+  .hero { z-index: 0; } .hero .cv { width: 190px; margin: 0 auto 16px; box-shadow: 0 8px 28px rgba(0,0,0,.6); } .hero h1 { padding: 0 24px 4px; font-size: 24px; }
+  .btns { display: flex; justify-content: center; align-items: center; gap: 12px; margin-top: 16px; }
+  .btn { height: 44px; padding: 0 28px; border-radius: 99px; font-weight: 700; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; border: 1px solid #727272; } .btn.main { background: var(--green); border-color: var(--green); }
+  .round { width: 44px; height: 44px; border-radius: 50%; border: 1px solid #727272; display: grid; place-content: center; }
+  .chips { display: flex; gap: 8px; overflow-x: auto; margin: 0 -16px; padding: 14px 16px; position: sticky; top: 0; background: var(--bg); z-index: 2; scrollbar-width: none; } .chips button { background: #282828; border-radius: 99px; padding: 8px 16px; font-size: 14px; white-space: nowrap; } .chips .on { background: var(--green); }
+  input[type=search], input[type=text] { width: 100%; height: 46px; border-radius: 4px; border: 0; padding: 0 14px; font: inherit; background: #fff; color: #000; outline: 0; margin: 16px 0 8px; }
+  .empty { text-align: center; padding: 60px 20px; color: var(--mut); } .empty h2 { color: #fff; margin-top: 0; }
+  .set { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 14px 0; border-bottom: 1px solid #282828; } select { background: #333; color: #fff; border: 0; border-radius: 4px; height: 40px; padding: 0 10px; font: inherit; }
+  #mini { background: var(--bar); display: flex; align-items: center; gap: 12px; height: 60px; padding-right: 8px; position: relative; } #mini .cv { width: 60px; height: 60px; } #mini .g { flex: 1; min-width: 0; } #mini button { padding: 12px; } #mini i { position: absolute; left: 0; top: 0; height: 2px; background: var(--green); }
+  nav { display: flex; background: var(--bar); border-top: 1px solid #000; } nav button { flex: 1; padding: 8px 0 7px; font-size: 11px; color: var(--mut); } nav svg { margin: 0 auto 2px; } nav .on { color: #fff; }
+  #np { position: fixed; inset: 0; background: var(--bg); z-index: 5; display: flex; flex-direction: column; padding: 12px 24px 24px; overflow: hidden; } #np .blur { position: absolute; inset: -80px; background: #333 center / cover; filter: blur(60px) brightness(.45); z-index: -1; }
+  #np .top { display: flex; justify-content: space-between; align-items: center; } #np .top button { padding: 10px; margin: 0 -10px; } #np .mid { flex: 1; min-height: 0; display: grid; place-content: center; grid-template-columns: minmax(0, 1fr); } #np .mid .cv { width: min(100%, 48vh); margin: 0 auto; box-shadow: 0 10px 40px rgba(0,0,0,.5); }
+  #np .ly { overflow-y: auto; height: 100%; padding: 12vh 0 30vh; scrollbar-width: none; } #np .ly p { font-size: 24px; font-weight: 700; line-height: 1.3; margin-bottom: 16px; color: rgba(255,255,255,.45); } #np .ly p.on, #np .ly.plain p { color: #fff; } #np .ly.plain p { font-size: 18px; margin-bottom: 6px; }
+  #np .title { font-size: 21px; font-weight: 700; } #np input[type=range] { width: 100%; accent-color: #fff; margin-top: 14px; } #np .time { display: flex; justify-content: space-between; font-size: 12px; color: var(--mut); }
+  #np .ctl { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; } #np .ctl button { padding: 10px; position: relative; } #np .ctl .on { color: var(--green); } #np .play { width: 66px; height: 66px; border-radius: 50%; background: #fff; color: #000; display: grid; place-content: center; } #np .one1::after { content: "1"; position: absolute; font-size: 10px; font-weight: 700; right: 4px; top: 4px; }
+  #sheet { position: fixed; inset: 0; background: rgba(0,0,0,.6); z-index: 9; display: flex; align-items: flex-end; } #sheet > div { background: #282828; width: 100%; max-height: 80%; overflow-y: auto; padding: 18px 20px 24px; border-radius: 12px 12px 0 0; } #sheet button { display: flex; justify-content: space-between; width: 100%; text-align: left; padding: 14px 0; font-size: 16px; } #sheet .btn { justify-content: center; align-items: center; margin-top: 12px; padding: 0; font-size: 13px; }
+  #toast { position: fixed; left: 50%; bottom: 140px; transform: translateX(-50%); background: #2e77d0; padding: 10px 18px; border-radius: 4px; font-size: 14px; z-index: 10; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 90%; text-align: center; } #toast.on { opacity: 1; }
+</style>
+</head>
+<body>
+<div id="off" hidden></div>
+<main id="view"></main>
+<div id="mini" hidden></div>
+<nav id="nav"></nav>
+<section id="np" hidden></section>
+<div id="sheet" hidden></div>
+<div id="toast"></div>
+<script>
+'use strict';
+const $ = s => document.querySelector(s), esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const es = navigator.language.startsWith('es'), tr = (en, sp) => es ? sp : en;
+const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`, songsN = n => plural(n, tr('song', 'canción'), tr('songs', 'canciones'));
+const time = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`, mb = b => b > 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(b / 1e6))} MB`;
+const I = {
+  home: '<svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>', lib: '<svg viewBox="0 0 24 24"><path d="M5 4v16M10 4v16M15 4l4 16"/></svg>',
+  search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>', down: '<svg viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>',
+  gear: '<svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>',
+  play: '<svg class="f" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg>', pause: '<svg class="f" viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>',
+  next: '<svg class="f" viewBox="0 0 24 24"><path d="M5 4l11 8-11 8zM17 4h3v16h-3z"/></svg>', prev: '<svg class="f" viewBox="0 0 24 24"><path d="M19 4L8 12l11 8zM4 4h3v16H4z"/></svg>',
+  shuffle: '<svg viewBox="0 0 24 24"><path d="M3 7h4l10 10h4M3 17h4l3-3M14 10l3-3h4M18 4l3 3-3 3M18 14l3 3-3 3"/></svg>', repeat: '<svg viewBox="0 0 24 24"><path d="M4 12V9a3 3 0 013-3h13M17 3l3 3-3 3M20 12v3a3 3 0 01-3 3H4M7 21l-3-3 3-3"/></svg>',
+  more: '<svg class="f" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>', chev: '<svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg>',
+  mic: '<svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg>', queue: '<svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h9"/></svg>', ok: '<svg viewBox="0 0 24 24"><path d="M4 13l5 5L20 7"/></svg>',
+};
+const QUALITY = [[0, tr('Original', 'Original')], [320, 'MP3 320 kbps'], [192, 'MP3 192 kbps'], [128, 'MP3 128 kbps']];
+
+let info = JSON.parse(Native.info()), lib = { songs: [], albums: [], playlists: [], favorites: [] }, byId = new Map(), D = info.downloads, waiting = new Set(D.waiting);
+let online = true, pl = {}, route = { v: 'home' }, lists = [];
+const stack = [];
+
+async function loadLibrary() {
+  if (!JSON.parse(Native.info()).library) return;
+  try { lib = await (await fetch('/library.json')).json(); } catch { return; }
+  byId = new Map(lib.songs.map(s => [s.id, s]));
+  lib.albums.forEach((a, i) => { a.i = i; a.songs = []; });
+  for (const s of lib.songs) lib.albums[s.al]?.songs.push(s);
+  for (const a of lib.albums) a.songs.sort((x, y) => x.d - y.d || x.n - y.n);
+  draw(true);
+}
+const song = id => byId.get(id) || D.songs[id], has = s => !!D.songs[s.id], albumOf = s => (byId.has(s.id) && lib.albums[s.al]) || { t: s.album || '', a: s.by || s.a, i: s.al, songs: [] };
+// What the player and the downloads need to know of a song
+const pack = s => ({ id: s.id, t: s.t, a: s.a, al: s.al, album: byId.has(s.id) ? albumOf(s).t : s.album, by: byId.has(s.id) ? albumOf(s).a : s.by, from: s.from, to: s.to, x: s.x, s: s.s, b: s.b });
+const coverUrl = a => a && `/cover/${a.i}?k=${encodeURIComponent(`${a.a}|${a.t}`).replace(/'/g, '%27')}`;
+const cv = a => `<div class="cv">${a ? `<img loading="lazy" src="${coverUrl(a)}" onerror="this.remove()">` : ''}</div>`;
+const keep = l => lists.push(l) - 1;
+
+/* ───────────── Pieces ───────────── */
+const card = a => `<div class="card" data-album="${a.i}">${cv(a)}<div class="one">${esc(a.t)}</div><div class="one mut">${esc(a.a)}</div></div>`;
+const row = (s, l, i, num) => `<div class="row${pl.id === s.id ? ' on' : ''}${!online && !has(s) ? ' no' : ''}" data-id="${s.id}" data-l="${l}" data-i="${i}">
+  ${num ? `<span class="n">${s.n || i + 1}</span>` : cv(albumOf(s))}<div class="g"><div class="one t">${esc(s.t)}</div><div class="one mut sm">${esc(s.a)}</div></div>
+  ${has(s) ? `<span class="dl">${I.ok}</span>` : waiting.has(s.id) ? '<span class="mut sm">…</span>' : ''}<span class="mut sm">${time(s.s || 0)}</span><button data-menu="${s.id}">${I.more}</button></div>`;
+// Long lists are drawn as you scroll
+const CHUNK = 80;
+function songList(songs, num = false) {
+  const l = keep(songs);
+  return `<div>${songs.slice(0, CHUNK).map((s, i) => row(s, l, i, num)).join('')}</div>${songs.length > CHUNK ? `<div data-grow="${l}" data-num="${num ? 1 : ''}" data-at="${CHUNK}"></div>` : ''}`;
+}
+const grower = new IntersectionObserver(es => es.forEach(e => {
+  if (!e.isIntersecting) return;
+  const el = e.target, l = +el.dataset.grow, at = +el.dataset.at, songs = lists[l];
+  el.previousElementSibling.insertAdjacentHTML('beforeend', songs.slice(at, at + CHUNK).map((s, i) => row(s, l, at + i, el.dataset.num)).join(''));
+  el.dataset.at = at + CHUNK; grower.unobserve(el);
+  if (at + CHUNK < songs.length) grower.observe(el); else el.remove();
+}), { rootMargin: '600px' });
+function hero(a, title, sub, songs) {
+  const l = keep(songs), left = songs.filter(s => !has(s) && !s.to).length;
+  return `<div class="hero">${a ? `<div class="blur" style="background-image:url('${coverUrl(a)}')"></div>` : ''}${cv(a)}<h1>${esc(title)}</h1><div class="mut sm">${sub}</div>
+    <div class="btns"><button class="round" data-dl="${l}" title="${tr('Download', 'Descargar')}" ${left ? '' : 'style="color:var(--green)"'}>${left ? I.down : I.ok}</button><button class="btn main" data-play="${l}">${tr('Play', 'Reproducir')}</button><button class="round" data-shuf="${l}">${I.shuffle}</button></div></div>`;
+}
+const empty = (h, p) => `<div class="empty"><h2>${h}</h2><p>${p}</p></div>`;
+
+/* ───────────── Pages ───────────── */
+const TABS = [['albums', tr('Albums', 'Álbumes')], ['artists', tr('Artists', 'Artistas')], ['playlists', tr('Playlists', 'Listas')], ['songs', tr('Songs', 'Canciones')], ['favorites', tr('Favorites', 'Favoritos')]];
+const artists = () => { const m = new Map(); for (const a of lib.albums) m.set(a.a, [...(m.get(a.a) || []), a]); return [...m].sort((x, y) => x[0].localeCompare(y[0])); };
+const plSongs = p => p.songs.map(song).filter(Boolean);
+const PAGES = {
+  home: () => lib.songs.length ? `<h1>Wax</h1><h2>${tr('Recently added', 'Agregado recientemente')}</h2><div class="shelf">${[...lib.albums].sort((a, b) => b.added - a.added).slice(0, 20).map(card).join('')}</div>
+    ${lib.playlists.length ? `<h2>${tr('Your playlists', 'Tus listas')}</h2>${listRows()}` : ''}
+    <h2>${tr('Something from your library', 'Algo de tu biblioteca')}</h2><div class="grid">${random().map(card).join('')}</div>`
+    : empty(tr('Getting your music…', 'Buscando tu música…'), tr('Keep Wax open on the computer.', 'Mantén Wax abierto en la computadora.')),
+  lib: r => `<div class="chips">${TABS.map(([k, l]) => `<button data-tab="${k}" class="${(r.a || 'albums') === k ? 'on' : ''}">${l}</button>`).join('')}</div>${({
+    albums: () => `<div class="grid">${[...lib.albums].sort((a, b) => a.t.localeCompare(b.t)).map(card).join('')}</div>`,
+    artists: () => artists().map(([n, al]) => `<div class="row" data-artist="${esc(n)}">${cv(al[0])}<div class="g"><div class="one">${esc(n)}</div><div class="mut sm">${plural(al.length, tr('album', 'álbum'), tr('albums', 'álbumes'))}</div></div></div>`).join(''),
+    playlists: () => lib.playlists.length ? listRows() : empty(tr('No playlists', 'No hay listas'), tr('Make them in Wax, on the computer.', 'Créalas en Wax, en la computadora.')),
+    songs: () => songList([...lib.songs].sort((a, b) => a.t.localeCompare(b.t))),
+    favorites: () => lib.favorites.length ? songList(lib.favorites.map(song).filter(Boolean)) : empty(tr('No favorites yet', 'Todavía no hay favoritos'), ''),
+  })[r.a || 'albums']()}`,
+  album: r => { const a = lib.albums[r.a]; return a ? hero(a, a.t, `<span data-artist="${esc(a.a)}">${esc(a.a)}</span>${a.y ? ` · ${a.y}` : ''} · ${songsN(a.songs.length)}`, a.songs) + songList(a.songs, true) : ''; },
+  artist: r => { const al = lib.albums.filter(a => a.a === r.a).sort((a, b) => b.y - a.y), s = al.flatMap(a => a.songs); return hero(al[0], r.a, songsN(s.length), s) + `<div class="grid">${al.map(card).join('')}</div>`; },
+  playlist: r => { const p = lib.playlists[r.a]; if (!p) return ''; const s = plSongs(p); return hero(s[0] && albumOf(s[0]), p.name, songsN(s.length), s) + songList(s); },
+  search: r => `<input type="search" id="q" placeholder="${tr('Songs, albums, artists', 'Canciones, álbumes, artistas')}" value="${esc(r.a || '')}"><div id="hits">${hits(r.a)}</div>`,
+  down: () => {
+    const s = Object.values(D.songs).sort((a, b) => a.a.localeCompare(b.a) || String(a.album).localeCompare(b.album) || a.t.localeCompare(b.t)), l = keep(s);
+    return `<h1>${tr('Downloads', 'Descargas')}</h1>${waiting.size ? `<div class="set"><span>${tr('Downloading', 'Descargando')}: ${tr(`${waiting.size} left`, `faltan ${waiting.size}`)}</span><button class="btn" data-cancel="1">${tr('Cancel', 'Cancelar')}</button></div>` : ''}
+      ${D.failed ? `<p class="mut sm">${tr(`${D.failed} couldn't be downloaded. Try again when the computer answers.`, `${D.failed} no se pudieron descargar. Prueba de nuevo cuando la computadora responda.`)}</p>` : ''}
+      ${s.length ? `<p class="mut sm">${songsN(s.length)} · ${mb(D.bytes)}</p><div class="btns" style="justify-content:flex-start;margin-bottom:12px"><button class="btn main" data-play="${l}">${tr('Play', 'Reproducir')}</button><button class="round" data-shuf="${l}">${I.shuffle}</button></div>${songList(s)}`
+        : empty(tr('Nothing downloaded', 'No hay descargas'), tr('Tap ↓ on an album or a playlist to listen without the computer.', 'Toca ↓ en un álbum o una lista para escuchar sin la computadora.'))}`;
+  },
+  set: () => { const q = (k, l) => `<div class="set"><span>${l}</span><select data-set="${k}">${QUALITY.map(([v, n]) => `<option value="${v}" ${info[k] === v ? 'selected' : ''}>${n}</option>`).join('')}</select></div>`;
+    return `<h1>${tr('Settings', 'Configuración')}</h1>${q('wifi', tr('Quality on Wi-Fi', 'Calidad con Wi-Fi'))}${q('mobile', tr('Quality on mobile data', 'Calidad con datos móviles'))}${q('download', tr('Quality of downloads', 'Calidad de las descargas'))}
+      <div class="set"><span>${online ? tr('Connected to your computer', 'Conectado con tu computadora') : tr("The computer doesn't answer", 'La computadora no responde')}</span><button class="btn" data-refresh="1">${tr('Refresh', 'Actualizar')}</button></div>
+      <div class="set"><span>${tr('Your computer', 'Tu computadora')}</span><button class="btn" data-forget="1">${tr('Disconnect', 'Desconectar')}</button></div>`; },
+};
+const listRows = () => lib.playlists.map((p, i) => `<div class="row" data-list="${i}">${cv(p.songs[0] && song(p.songs[0]) && albumOf(song(p.songs[0])))}<div class="g"><div class="one">${esc(p.name)}</div><div class="mut sm">${songsN(p.songs.length)}</div></div></div>`).join('');
+let picked = null;
+const random = () => picked?.lib === lib ? picked.a : (picked = { lib, a: [...lib.albums].sort(() => Math.random() - .5).slice(0, 8) }).a;
+function hits(q) {
+  const w = norm(q).split(/\s+/).filter(Boolean); if (!w.length) return '';
+  const ok = s => w.every(x => s.includes(x)), al = lib.albums.filter(a => ok(norm(`${a.t} ${a.a}`))).slice(0, 12);
+  const s = lib.songs.filter(x => ok(norm(`${x.t} ${x.a} ${albumOf(x).t}`))).slice(0, 200);
+  return (al.length ? `<h2>${tr('Albums', 'Álbumes')}</h2><div class="shelf">${al.map(card).join('')}</div>` : '') + (s.length ? `<h2>${tr('Songs', 'Canciones')}</h2>${songList(s)}` : '') || empty(tr('No results', 'Sin resultados'), '');
+}
+function pairPage() {
+  $('#nav').hidden = true;
+  $('#view').innerHTML = empty('<img src="/logo.png" width="96" height="96"><br>Wax', `${tr('On your computer: Wax → Settings → General → Wax on your phone. Scan the QR code with the camera and tap "Open in Wax".', 'En tu computadora: Wax → Configuración → General → Wax en el celular. Escanea el código QR con la cámara y toca "Abrir en Wax".')}</p>
+    <input type="text" id="link" placeholder="${tr('Or paste the address here', 'O pega la dirección aquí')}"><p><button class="btn main" data-link="1">${tr('Connect', 'Conectar')}</button>`);
+}
+
+function draw(same = false) {
+  if (!info.paired) { pairPage(); return; }
+  $('#nav').hidden = false;
+  const v = $('#view'), top = v.scrollTop;
+  lists = []; grower.disconnect();
+  v.innerHTML = PAGES[route.v](route);
+  v.scrollTop = same ? top : route.top || 0;
+  document.querySelectorAll('[data-grow]').forEach(e => grower.observe(e));
+  const at = { album: 'lib', artist: 'lib', playlist: 'lib' }[route.v] || route.v;
+  $('#nav').innerHTML = [['home', I.home, tr('Home', 'Inicio')], ['search', I.search, tr('Search', 'Buscar')], ['lib', I.lib, tr('Library', 'Biblioteca')], ['down', I.down, tr('Downloads', 'Descargas')], ['set', I.gear, tr('Settings', 'Ajustes')]]
+    .map(([k, i, l]) => `<button data-go="${k}" class="${at === k ? 'on' : ''}">${i}${l}</button>`).join('');
+  $('#off').hidden = online;
+  $('#off').textContent = tr("The computer doesn't answer: only downloads play", 'La computadora no responde: solo suenan las descargas');
+}
+function go(v, a) { route.top = $('#view').scrollTop; stack.push(route); route = { v, a }; draw(); }
+function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 2600); }
+
+/* ───────────── Playing ───────────── */
+function play(songs, i, shuffle = false) {
+  // Without the computer, only what's on the phone
+  const from = songs[i], l = online ? songs : songs.filter(has);
+  if (!l.length || (from && !l.includes(from))) { toast(tr("This isn't downloaded", 'Esto no está descargado')); return; }
+  // Android can't take a whole library at once: the songs around the chosen one
+  const at = from ? l.indexOf(from) : 0, start = shuffle ? 0 : Math.max(0, at - 100), part = shuffle && l.length > 500 ? [...l].sort(() => Math.random() - .5).slice(0, 500) : l.slice(start, start + 500);
+  Native.play(JSON.stringify(part.map(pack)), from ? part.indexOf(from) : shuffle ? -1 : 0, shuffle);
+}
+const np = { open: false, lyrics: false, for: null, lines: [], on: -1, drag: false };
+function drawMini() {
+  const s = song(pl.id), m = $('#mini');
+  m.hidden = !pl.id; if (!pl.id) return;
+  const t = s || pl.metadata || {};
+  if (m.dataset.song !== pl.id) { m.dataset.song = pl.id; m.innerHTML = `<i></i>${cv(s && albumOf(s))}<div class="g"><div class="one">${esc(t.t)}</div><div class="one mut sm">${esc(t.a)}</div></div><button data-c="toggle"></button><button data-c="next">${I.next}</button>`; }
+  m.querySelector('[data-c=toggle]').innerHTML = pl.playing ? I.pause : I.play;
+  m.querySelector('i').style.width = `${pl.dur ? pl.pos / pl.dur * 100 : 0}%`;
+}
+function drawNp() {
+  const s = song(pl.id), box = $('#np'); box.hidden = !np.open; if (!np.open || !pl.id) return;
+  const t = s || pl.metadata || {}, a = s && albumOf(s);
+  if (box.dataset.song !== pl.id || box.dataset.big !== String(np.lyrics)) {
+    box.dataset.song = pl.id; box.dataset.big = np.lyrics;
+    box.innerHTML = `<div class="blur" ${a ? `style="background-image:url('${coverUrl(a)}')"` : ''}></div><div class="top"><button data-close="1">${I.chev}</button><div class="one sm">${esc(a?.t || '')}</div><button data-menu="${pl.id}">${I.more}</button></div>
+      <div class="mid">${np.lyrics ? '<div class="ly"></div>' : cv(a)}</div><div class="title one">${esc(t.t)}</div><div class="one mut">${esc(t.a)}</div>
+      <input type="range" min="0" max="1000" value="0"><div class="time"><span></span><span></span></div>
+      <div class="ctl"><button data-c="shuffle">${I.shuffle}</button><button data-c="prev">${I.prev}</button><button class="play" data-c="toggle"></button><button data-c="next">${I.next}</button><button data-c="repeat">${I.repeat}</button></div>
+      <div class="ctl"><button data-ly="1" class="${np.lyrics ? 'on' : ''}">${I.mic}</button><button data-q="1">${I.queue}</button></div>`;
+    const r = box.querySelector('input');
+    r.oninput = () => { np.drag = true; box.querySelector('.time span').textContent = time(r.value / 1000 * pl.dur); };
+    r.onchange = () => { np.drag = false; Native.control('seek', r.value / 1000 * pl.dur); };
+    if (np.lyrics) loadLyrics();
+  }
+  const $$ = q => box.querySelector(q), sp = box.querySelectorAll('.time span');
+  $$('.play').innerHTML = pl.playing ? I.pause : I.play; $$('[data-c=shuffle]').classList.toggle('on', !!pl.shuffle);
+  $$('[data-c=repeat]').className = pl.repeat ? (pl.repeat === 1 ? 'on one1' : 'on') : '';
+  if (!np.drag) { $$('input').value = pl.dur ? pl.pos / pl.dur * 1000 : 0; sp[0].textContent = time(pl.pos || 0); } sp[1].textContent = time(pl.dur || s?.s || 0);
+  followLyrics();
+}
+async function loadLyrics() {
+  const id = pl.id, box = $('#np .ly'); np.lines = []; np.on = -1;
+  const l = await fetch(`/lyrics/${id}`).then(r => r.json()).then(r => r.lyrics).catch(() => null);
+  if (pl.id !== id || !box.isConnected) return;
+  for (const x of (l?.synced || '').split(/\r?\n/)) for (const m of x.matchAll(/\[(\d+):(\d+(?:\.\d+)?)\]/g)) np.lines.push([+m[1] * 60 + +m[2], x.replace(/\[[^\]]*\]/g, '').trim() || '♪']);
+  np.lines.sort((a, b) => a[0] - b[0]); box.classList.toggle('plain', !np.lines.length);
+  box.innerHTML = np.lines.length ? np.lines.map((x, i) => `<p data-line="${i}">${esc(x[1])}</p>`).join('') : l?.plain ? l.plain.split(/\r?\n/).map(x => `<p>${esc(x) || '&nbsp;'}</p>`).join('') : `<p>${l?.instrumental ? tr('Instrumental', 'Instrumental') : tr('No lyrics', 'Sin letra')}</p>`;
+  followLyrics();
+}
+function followLyrics() {
+  if (!np.lyrics || !np.lines.length) return;
+  let i = -1; while (i + 1 < np.lines.length && np.lines[i + 1][0] <= pl.pos + .5) i++;
+  if (i === np.on) return; np.on = i;
+  const box = $('#np .ly'), p = box.children; [...p].forEach((e, k) => e.classList.toggle('on', k === i));
+  if (p[i]) box.scrollTo({ top: p[i].offsetTop - box.offsetTop - box.clientHeight * .35, behavior: 'smooth' });
+}
+
+/* ───────────── Sheets ───────────── */
+let sheetActs = [];
+function sheet(title, items, sub = '') {
+  sheetActs = items.map(i => i[2]);
+  $('#sheet').innerHTML = `<div><b>${esc(title)}</b>${sub ? `<p class="mut sm">${sub}</p>` : ''}${items.map(([l, r], i) => `<button data-s="${i}"><span>${esc(l)}</span><span class="mut">${esc(r || '')}</span></button>`).join('')}</div>`;
+  $('#sheet').hidden = false;
+}
+const closeSheet = () => { $('#sheet').hidden = true; };
+function songMenu(s) {
+  const one = JSON.stringify([pack(s)]), here = byId.has(s.id);
+  sheet(s.t, [[tr('Play next', 'Reproducir a continuación'), '', () => { Native.add(one, true); toast(tr('Plays next', 'Suena a continuación')); }],
+    [tr('Add to queue', 'Agregar a la cola'), '', () => { Native.add(one, false); toast(tr('Added to the queue', 'Agregada a la cola')); }],
+    ...(has(s) ? [[tr('Remove the download', 'Quitar la descarga'), '', () => Native.remove(JSON.stringify([s.id]))]] : here && !s.to ? [[tr('Download', 'Descargar'), '', () => askDownload([s])]] : []),
+    ...(here ? [[tr('Go to album', 'Ir al álbum'), '', () => { np.open = false; drawNp(); go('album', s.al); }], [tr('Go to artist', 'Ir al artista'), '', () => { np.open = false; drawNp(); go('artist', albumOf(s).a); }]] : [])]);
+}
+// How big it would be in each quality (a file never gets bigger than it is)
+const LOSSLESS = /^(flac|wav|aiff?|ape|wv|tta)$/;
+const sizeAt = (s, q) => q && (LOSSLESS.test(s.x) || s.b * 8 / (s.s || 1) / 1000 > q * 1.1) ? Math.min(s.b, s.s * q * 125) : s.b;
+function askDownload(songs) {
+  const l = songs.filter(s => !has(s) && !s.to);
+  if (!l.length) {
+    const mine = songs.filter(has);
+    if (mine.length) sheet(tr('Already downloaded', 'Ya está descargado'), [[tr('Remove the downloads', 'Quitar las descargas'), songsN(mine.length), () => Native.remove(JSON.stringify(mine.map(s => s.id)))]]);
+    else toast(tr("Albums in a single file (CUE) can't be downloaded", 'Los álbumes en un solo archivo (CUE) no se pueden descargar'));
+    return;
+  }
+  const order = [...QUALITY].sort((a, b) => (b[0] === info.download) - (a[0] === info.download));
+  sheet(tr(`Download ${songsN(l.length)}`, `Descargar ${songsN(l.length)}`), order.map(([q, n]) => [n, mb(l.reduce((t, s) => t + sizeAt(s, q), 0)), () => {
+    Native.download(JSON.stringify(l.map(s => ({ ...pack(s), q })))); toast(tr('Downloading…', 'Descargando…'));
+  }]), tr('Smaller files download faster and take less space.', 'Los archivos más chicos se descargan más rápido y ocupan menos.'));
+}
+function askPair(p) {
+  sheet(tr('Connect with this computer?', '¿Conectar con esta computadora?'), [[tr('Connect', 'Conectar'), p.host, () => { toast(tr('Connecting…', 'Conectando…')); Native.pair(p.host, p.key); }], [tr('Cancel', 'Cancelar'), '', () => {}]],
+    tr('Only accept if you just scanned the code in Wax.', 'Acepta solo si acabas de escanear el código en Wax.'));
+}
+
+/* ───────────── Events ───────────── */
+document.addEventListener('click', e => {
+  const at = k => e.target.closest(`[data-${k}]`)?.dataset[k];
+  let v;
+  if ((v = at('s')) != null) { closeSheet(); sheetActs[v](); }
+  else if (e.target.id === 'sheet') closeSheet();
+  else if ((v = at('menu'))) { const s = song(v); if (s) songMenu(s); }
+  else if ((v = at('c'))) Native.control(v, 0);
+  else if (at('close')) { np.open = false; drawNp(); }
+  else if (at('ly')) { np.lyrics = !np.lyrics; drawNp(); }
+  else if (at('q')) Native.queue();
+  else if ((v = at('line')) != null) Native.control('seek', np.lines[v][0]);
+  else if (e.target.closest('#mini')) { np.open = true; drawNp(); }
+  else if ((v = at('go'))) { if (v === route.v) $('#view').scrollTop = 0; else { stack.length = 0; if (v !== 'home') stack.push({ v: 'home' }); route = { v }; draw(); if (v === 'search') $('#q').focus(); } }
+  else if ((v = at('tab'))) { route.a = v; route.top = 0; draw(); }
+  else if ((v = at('artist'))) go('artist', v);
+  else if ((v = at('album')) != null) go('album', +v);
+  else if ((v = at('list')) != null) go('playlist', +v);
+  else if ((v = at('play')) != null) play(lists[v], -1);
+  else if ((v = at('shuf')) != null) play(lists[v], -1, true);
+  else if ((v = at('dl')) != null) askDownload(lists[v]);
+  else if (at('id')) { const r = e.target.closest('[data-id]').dataset; play(lists[r.l], +r.i); }
+  else if (at('cancel')) Native.cancel();
+  else if (at('refresh')) { Native.refresh(); toast(tr('Looking for the computer…', 'Buscando la computadora…')); }
+  else if (at('forget')) sheet(tr('Disconnect from your computer?', '¿Desconectar de tu computadora?'), [[tr('Disconnect', 'Desconectar'), '', () => { Native.forget(); location.reload(); }], [tr('Cancel', 'Cancelar'), '', () => {}]], tr('Your downloads stay on the phone.', 'Tus descargas quedan en el teléfono.'));
+  else if (at('link')) { const m = $('#link').value.trim().match(/^(?:https?:\/\/)?([^/#]+)\/?#([0-9a-f]{32})$/i); if (m) { toast(tr('Connecting…', 'Conectando…')); Native.pair(m[1], m[2]); } else toast(tr("That isn't Wax's address", 'Esa no es la dirección de Wax')); }
+});
+document.addEventListener('input', e => { if (e.target.id === 'q') { route.a = e.target.value; lists = []; $('#hits').innerHTML = hits(route.a); document.querySelectorAll('[data-grow]').forEach(x => grower.observe(x)); } });
+document.addEventListener('change', e => { const k = e.target.dataset.set; if (k) { info[k] = +e.target.value; Native.set(k, info[k]); } });
+
+// Called by the app
+const wax = {
+  back() {
+    if (!$('#sheet').hidden) { closeSheet(); return true; }
+    if (np.open) { np.open = false; drawNp(); return true; }
+    if (!stack.length) return false;
+    route = stack.pop(); draw(); return true;
+  },
+  on(what, v) {
+    if (what === 'player') {
+      const was = pl.id; pl = v; drawMini(); drawNp();
+      if (was !== pl.id) document.querySelectorAll('.row[data-id]').forEach(r => r.classList.toggle('on', r.dataset.id === pl.id));
+      if (v.error && !wax.err) toast(tr("The computer doesn't answer", 'La computadora no responde')); wax.err = v.error;
+    } else if (what === 'downloads') { const n = Object.keys(D.songs).length + waiting.size * 1e6; D = v; waiting = new Set(v.waiting); if (n !== Object.keys(D.songs).length + waiting.size * 1e6 && route.v !== 'search') draw(true); }
+    else if (what === 'online') { if (online !== v) { online = v; if (route.v !== 'search') draw(true); } }
+    else if (what === 'library') loadLibrary();
+    else if (what === 'pair') askPair(v);
+    else if (what === 'paired') { if (v) { info = JSON.parse(Native.info()); online = true; draw(); loadLibrary(); toast(tr('Connected', 'Conectado')); } else toast(tr("Couldn't connect. The phone has to be on the same Wi-Fi as the computer.", 'No se pudo conectar. El teléfono tiene que estar en la misma Wi-Fi que la computadora.')); }
+    else if (what === 'queue') sheet(tr('Play queue', 'Cola de reproducción'), v.map(x => [song(x.id)?.t || '?', song(x.id)?.a, () => Native.control('jump', x.i)]));
+  },
+};
+draw(); loadLibrary(); Native.state();
+if (info.pair) askPair(info.pair);
+</script>
+</body>
+</html>

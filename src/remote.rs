@@ -52,9 +52,8 @@ pub struct RemoteInfo {
     qr: String,
 }
 
-fn info(port: u16, key: &str) -> RemoteInfo {
-    let url = format!("http://{}:{port}/#{key}", local_ip());
-    let qr = qrcode::QrCode::new(url.as_bytes())
+pub(crate) fn qr_svg(text: &str) -> String {
+    qrcode::QrCode::new(text.as_bytes())
         .map(|c| {
             c.render::<qrcode::render::svg::Color>()
                 .min_dimensions(200, 200)
@@ -63,8 +62,12 @@ fn info(port: u16, key: &str) -> RemoteInfo {
                 .light_color(qrcode::render::svg::Color("#fff"))
                 .build()
         })
-        .unwrap_or_default();
-    RemoteInfo { url, key: key.to_string(), qr }
+        .unwrap_or_default()
+}
+
+fn info(port: u16, key: &str) -> RemoteInfo {
+    let url = format!("http://{}:{port}/#{key}", local_ip());
+    RemoteInfo { qr: qr_svg(&url), url, key: key.to_string() }
 }
 
 /// Starts the remote (or returns the one running). `key` keeps the phone's bookmark working

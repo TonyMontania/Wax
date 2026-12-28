@@ -448,7 +448,7 @@ code { background: #282828; padding: 1px 6px; border-radius: 3px; font-size: 12p
 .settings h3 { font-size: 16px; margin: 22px 0 4px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
 .settings .sub { margin: 6px 0; color: var(--mut); font-size: 13px; }
 .set-row { display: flex; align-items: center; gap: 24px; padding: 10px 0; border-bottom: 1px solid #222; }
-.set-t { flex: 1; min-width: 0; }
+.set-t { flex: 1; min-width: 45%; }
 .set-t .t { font-size: 14px; color: #fff; }
 .set-t .d { font-size: 12px; color: var(--mut); margin-top: 2px; }
 .set-c { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }

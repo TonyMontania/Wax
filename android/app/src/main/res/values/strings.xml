@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Wax</string>
+    <string name="downloads">Downloads</string>
+    <string name="downloading">Downloading: %1$d left</string>
+</resources>

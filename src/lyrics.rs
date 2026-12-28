@@ -151,45 +151,45 @@ pub fn known_lyrics(path: &Path, title: &str, artist: &str) -> Option<Lyrics> {
     })
 }
 
+/// A song's lyrics from wherever they are first (see the order above)
+pub fn find_lyrics(path: &Path, title: &str, artist: &str, album: &str, duration: f64, online: bool, force: bool) -> Lyrics {
+    if let Some(l) = local_lyrics(path) {
+        return l;
+    }
+
+    let dir = data_dir().join("lyrics");
+    let _ = fs::create_dir_all(&dir);
+    let cache = dir.join(format!("{}.json", file_name(&format!("{artist} - {title}"))));
+    if !force {
+        if let Some(l) = fs::read_to_string(&cache).ok().and_then(|s| serde_json::from_str::<Lyrics>(&s).ok()) {
+            return l;
+        }
+    }
+    if !online {
+        return Lyrics { source: "offline".into(), ..Default::default() };
+    }
+
+    let result = match lrclib(title, artist, album, duration) {
+        Ok(Some(t)) => {
+            let synced = non_empty(t.synced_lyrics);
+            let plain = non_empty(t.plain_lyrics);
+            let instrumental = t.instrumental.unwrap_or(false);
+            Lyrics { found: synced.is_some() || plain.is_some() || instrumental, synced, plain, instrumental, source: "LRCLIB".into(), ..Default::default() }
+        }
+        Ok(None) => Lyrics { source: "LRCLIB".into(), ..Default::default() },
+        Err(e) => return Lyrics { source: "LRCLIB".into(), error: Some(e), ..Default::default() },
+    };
+
+    let _ = fs::write(&cache, serde_json::to_string(&result).unwrap_or_default());
+    // `fresh` is only sent to the frontend (it stays false in the cache) so
+    // automatic saving (.lrc / embed) happens only once.
+    Lyrics { fresh: true, ..result }
+}
+
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn get_lyrics(path: String, title: String, artist: String, album: String, duration: f64, online: bool, force: bool) -> Lyrics {
-    tauri::async_runtime::spawn_blocking(move || {
-        let p = Path::new(&path);
-        if let Some(l) = local_lyrics(p) {
-            return l;
-        }
-
-        let dir = data_dir().join("lyrics");
-        let _ = fs::create_dir_all(&dir);
-        let cache = dir.join(format!("{}.json", file_name(&format!("{artist} - {title}"))));
-        if !force {
-            if let Some(l) = fs::read_to_string(&cache).ok().and_then(|s| serde_json::from_str::<Lyrics>(&s).ok()) {
-                return l;
-            }
-        }
-        if !online {
-            return Lyrics { source: "offline".into(), ..Default::default() };
-        }
-
-        let result = match lrclib(&title, &artist, &album, duration) {
-            Ok(Some(t)) => {
-                let synced = non_empty(t.synced_lyrics);
-                let plain = non_empty(t.plain_lyrics);
-                let instrumental = t.instrumental.unwrap_or(false);
-                Lyrics { found: synced.is_some() || plain.is_some() || instrumental, synced, plain, instrumental, source: "LRCLIB".into(), ..Default::default() }
-            }
-            Ok(None) => Lyrics { source: "LRCLIB".into(), ..Default::default() },
-            Err(e) => return Lyrics { source: "LRCLIB".into(), error: Some(e), ..Default::default() },
-        };
-
-        let _ = fs::write(&cache, serde_json::to_string(&result).unwrap_or_default());
-        // `fresh` is only sent to the frontend (it stays false in the cache) so
-        // automatic saving (.lrc / embed) happens only once.
-        Lyrics { fresh: true, ..result }
-    })
-    .await
-    .unwrap_or_default()
+    tauri::async_runtime::spawn_blocking(move || find_lyrics(Path::new(&path), &title, &artist, &album, duration, online, force)).await.unwrap_or_default()
 }
 
 /// Embeds the lyrics in the file's tags (USLT in MP3, LYRICS in FLAC/OGG, ©lyr in M4A),

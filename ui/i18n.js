@@ -133,6 +133,19 @@ const ES = {
   'Global keyboard shortcuts': 'Atajos de teclado globales', 'Reset shortcuts': 'Restablecer atajos', 'Scrobbling': 'Scrobbling', 'How do I fill it in?': '¿Cómo lo completo?',
   'How do I get it?': '¿Cómo lo consigo?', 'About': 'Acerca de', "What's new": 'Novedades', 'Check for updates': 'Buscar actualizaciones', 'Release page': 'Página de la versión',
   'Headphones': 'Auriculares', 'Crossfeed': 'Crossfeed', 'Mix a little of each channel into the other': 'Mezcla un poco de cada canal en el otro',
+  'Wax on your phone': 'Wax en el celular',
+  'Listen to this library on an Android phone with the Wax app, or download songs to it.': 'Escucha esta biblioteca en un teléfono Android con la aplicación de Wax, o descarga canciones en él.',
+  'Also away from home': 'También fuera de casa',
+  'With mobile data or another Wi-Fi, while this computer is on with Wax open. Wax asks your router to let the phone in, with no accounts or other services. The key never travels, but the music isn\'t encrypted on the way.': 'Con datos móviles u otra Wi-Fi, mientras esta computadora esté encendida con Wax abierto. Wax le pide a tu router que deje entrar al teléfono, sin cuentas ni otros servicios. La clave nunca viaja, pero la música no va cifrada en el camino.',
+  'Asking your router to let the phone in…': 'Pidiéndole a tu router que deje entrar al teléfono…',
+  'Ready: the router opened the port. If your internet address changes, open the app once at home.': 'Listo: el router dejó el puerto abierto. Si cambia tu dirección de internet, abre la aplicación una vez en casa.',
+  'Scan the code with your phone\'s camera, on the same Wi-Fi as this computer, and tap "Open in Wax".': 'Escanea el código con la cámara del teléfono, en la misma Wi-Fi que esta computadora, y toca "Abrir en Wax".',
+  'The code is the key to your music: show it only to your own phones. To disconnect them all, make a new code.': 'El código es la clave de tu música: muéstralo solo a tus teléfonos. Para desconectarlos a todos, crea un código nuevo.',
+  'Copy the address': 'Copiar la dirección',
+  'Your router didn\'t answer (UPnP is off or not supported).': 'Tu router no respondió (UPnP está desactivado o no es compatible).',
+  'Your router didn\'t say its internet address.': 'Tu router no informó su dirección de internet.',
+  'Your internet provider shares one address among many customers (CGNAT), so people outside your network can\'t reach you.': 'Tu proveedor de internet comparte una dirección entre muchos clientes (CGNAT), así que no se puede entrar desde fuera de tu red.',
+  'It may still work over IPv6, if your router lets connections in.': 'Igual puede funcionar por IPv6, si tu router deja entrar conexiones.',
   'Light': 'Suave', 'Medium': 'Medio', 'Strong': 'Fuerte', 'Phone remote': 'Control remoto desde el teléfono', 'Show the QR code': 'Mostrar el código QR',
   'Make a new code?': '¿Crear un código nuevo?', 'New code': 'Código nuevo', 'Waveform seek bar': 'Barra de progreso con forma de onda', 'Smart crossfade': 'Fundido inteligente',
   'Show tempo and key in Songs': 'Mostrar tempo y tonalidad en Canciones', 'Analyze tempo and key': 'Analizar tempo y tonalidad', 'Analysis finished': 'Análisis terminado',
@@ -480,6 +493,9 @@ const ES_RE = [
 
 // Texts with something in the middle: {} is whatever goes there (translated too, when it can be)
 const ES_PARTS = {
+  'You can forward port {} (TCP) to this computer in your router\'s settings.': 'Puedes redirigir el puerto {} (TCP) a esta computadora en la configuración de tu router.',
+  'Your router didn\'t open the port ({}).': 'Tu router no abrió el puerto ({}).',
+  'The phone app couldn\'t start: {}': 'No se pudo iniciar la aplicación del teléfono: {}',
   '{} songs play next': '{} canciones suenan a continuación', 'This song is already in "{}".': 'Esta canción ya está en "{}".',
   '{} of {} songs are already in "{}".': '{} de {} canciones ya están en "{}".', 'Analyzing… {} of {}': 'Analizando… {} de {}', 'Disc {}': 'Disco {}',
   'No results found for "{}"': 'No hay resultados para "{}"', '{} songs added to the queue': '{} canciones agregadas a la cola',
@@ -544,7 +560,7 @@ for (const [k, v] of Object.entries(ES_PARTS)) {
   ES_RE.push([re, (m, ...g) => { let n = 0; return v.replace(/\{\}/g, () => { const x = g[n++]; return trEs(x) ?? x; }); }]);
 }
 
-const I18N_SKIP = '.c-title, .lnk, .card .t, .sb-item .nm, .info h1, .hero h1, #np-title, #np-artist, .nf-title, .nf-artist, .nf-album, .nf-lyrics, .lyr, code, input, textarea, select option[data-notr], [contenteditable], .notr';
+const I18N_SKIP = '.c-title, .lnk:not(.set-row .lnk), .card .t, .sb-item .nm, .info h1, .hero h1, #np-title, #np-artist, .nf-title, .nf-artist, .nf-album, .nf-lyrics, .lyr, code, input, textarea, select option[data-notr], [contenteditable], .notr';
 const I18N_ATTRS = ['title', 'placeholder', 'aria-label'];
 
 function trEs(s) {

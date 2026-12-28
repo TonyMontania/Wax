@@ -1958,6 +1958,7 @@ const extrasLoaded = new Promise(r => { extrasReady = r; });
   if (S.prefs.lfGenres) fetchArtistTags();
   discordSync();
   if (S.prefs.remote) remoteStart(false);
+  if (S.prefs.phone) phoneStart();
   if (S.prefs.zoom && S.prefs.zoom !== 1) setZoom(S.prefs.zoom, false);
   // Library saved by an older version (without genres/ReplayGain): rescan
   // …or without the stars of the tags (read once)

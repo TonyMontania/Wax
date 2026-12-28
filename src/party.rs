@@ -49,7 +49,7 @@ pub(crate) fn random_hex(bytes: usize) -> String {
 }
 
 /// HMAC-SHA256 (RFC 2104)
-fn hmac(key: &[u8], msg: &[u8]) -> [u8; 32] {
+pub(crate) fn hmac(key: &[u8], msg: &[u8]) -> [u8; 32] {
     use sha2::{Digest, Sha256};
     let mut k = [0u8; 64];
     if key.len() > 64 {
@@ -66,7 +66,7 @@ fn hmac(key: &[u8], msg: &[u8]) -> [u8; 32] {
     Sha256::new().chain_update(opad).chain_update(inner).finalize().into()
 }
 
-fn hex(b: &[u8]) -> String {
+pub(crate) fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
@@ -189,7 +189,7 @@ pub(crate) fn local_ip() -> Ipv4Addr {
 
 /// This computer's public IPv6 address, if it has one. Many providers that share one IPv4
 /// among customers (CGNAT) give each home its own IPv6, reachable from anywhere.
-fn global_ipv6() -> Option<Ipv6Addr> {
+pub(crate) fn global_ipv6() -> Option<Ipv6Addr> {
     let s = UdpSocket::bind("[::]:0").ok()?;
     s.connect("[2001:4860:4860::8888]:9").ok()?; // picks the route; nothing is sent
     match s.local_addr().ok()?.ip() {
@@ -855,7 +855,7 @@ fn not_public(ip: Ipv4Addr) -> bool {
     ip.is_private() || ip.is_loopback() || ip.is_link_local() || ip.is_unspecified() || (o[0] == 100 && (64..128).contains(&o[1]))
 }
 
-fn upnp_open(port: u16) -> Result<Ipv4Addr, String> {
+pub(crate) fn upnp_open(port: u16, what: &str) -> Result<Ipv4Addr, String> {
     use igd_next::{PortMappingProtocol, SearchOptions};
     let gw = igd_next::search_gateway(SearchOptions { timeout: Some(Duration::from_secs(4)), ..Default::default() })
         .map_err(|_| "Your router didn't answer (UPnP is off or not supported).".to_string())?;
@@ -866,13 +866,11 @@ fn upnp_open(port: u16) -> Result<Ipv4Addr, String> {
     if not_public(ip) {
         return Err("Your internet provider shares one address among many customers (CGNAT), so people outside your network can't reach you.".into());
     }
-    gw.add_port(PortMappingProtocol::TCP, port, SocketAddr::new(IpAddr::V4(local_ip()), port), 4 * 3600, "Wax: Listen Together")
-        .map_err(|e| format!("Your router didn't open the port ({e})."))?;
-    *UPNP_PORT.lock().unwrap() = Some(port);
+    gw.add_port(PortMappingProtocol::TCP, port, SocketAddr::new(IpAddr::V4(local_ip()), port), 4 * 3600, what).map_err(|e| format!("Your router didn't open the port ({e})."))?;
     Ok(ip)
 }
 
-fn upnp_close(port: u16) {
+pub(crate) fn upnp_close(port: u16) {
     use igd_next::{PortMappingProtocol, SearchOptions};
     if let Ok(gw) = igd_next::search_gateway(SearchOptions { timeout: Some(Duration::from_secs(3)), ..Default::default() }) {
         let _ = gw.remove_port(PortMappingProtocol::TCP, port);
@@ -1190,7 +1188,10 @@ pub async fn party_host(app: AppHandle, name: String, songs: Vec<Song>) -> Resul
         let port = info.port;
         let (key, web) = HOST.lock().unwrap().as_ref().map(|h| (h.ctx.token.clone(), h.ctx.web_token.clone())).unwrap_or_default();
         thread::spawn(move || {
-            let r = upnp_open(port);
+            let r = upnp_open(port, "Wax: Listen Together");
+            if r.is_ok() {
+                *UPNP_PORT.lock().unwrap() = Some(port);
+            }
             let still = HOST.lock().unwrap().as_ref().is_some_and(|h| h.port == port);
             if !still {
                 if r.is_ok() {

@@ -396,6 +396,11 @@ fn cover_for(path: &Path, size: u32, online: Option<OnlineCover>, shared: Option
     write_thumb(&bytes, &out, "covers", &name, size, false).then(|| result(&out, "covers", &name))
 }
 
+/// The cached cover of an album (made now if it isn't there yet), from its files only
+pub(crate) fn cover_file(path: &Path, size: u32, shared: Option<String>, name: &str) -> Option<PathBuf> {
+    cover_for(path, size, None, shared.map(|album| Shared { album }), name).map(|c| PathBuf::from(c.path))
+}
+
 /// "Architects - Machine.jpg" (300 px), "Architects - Machine (large).jpg" (640 px)
 fn thumb_path(dir: &str, key: &str, size: u32) -> PathBuf {
     let folder = data_dir().join(dir);
