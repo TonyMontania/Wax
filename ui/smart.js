@@ -84,7 +84,6 @@ function matchQuery(pq, t) {
   return pq.words.every(w => t._s.includes(w)) && pq.conds.every(c => c(t));
 }
 // The words of a search without its filters (for artists and albums)
-const queryWords = q => parseQuery(q).words.join(' ');
 
 /* ───────────── Smart playlists ─────────────
    A playlist with `smart: { q, sort, limit }`: its songs are worked out again whenever the

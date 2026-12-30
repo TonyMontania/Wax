@@ -60,6 +60,13 @@ const ES = {
   'Added to Your Favorites': 'Agregado a Tus favoritos', 'Go to song radio': 'Ir a la radio de la canción', 'Go to artist': 'Ir al artista', 'Go to album': 'Ir al álbum',
   'Add to playlist': 'Agregar a una lista', 'Rate': 'Calificar', 'Clear rating': 'Quitar calificación', 'Remove from this playlist': 'Quitar de esta lista',
   'Remove from queue': 'Quitar de la cola', 'Edit info…': 'Editar información…', 'Organize files…': 'Organizar archivos…', 'Rename files from tags…': 'Renombrar archivos desde las etiquetas…',
+  'Reduce…': 'Reducir…', 'Nothing to reduce': 'Nada que reducir', 'No FLAC in your library is above CD quality.': 'Ningún FLAC de tu biblioteca supera la calidad de CD.', 'Select all': 'Seleccionar todo',
+  'Albums above CD quality, turned into 16-bit / 44.1 kHz FLAC. They keep their names, tags, covers and lyrics.': 'Álbumes de más calidad que un CD, convertidos a FLAC de 16 bits / 44,1 kHz. Conservan nombres, etiquetas, portadas y letras.',
+  'Turns albums above CD quality into 16-bit / 44.1 kHz FLAC, about half the size.': 'Convierte los álbumes de más calidad que un CD a FLAC de 16 bits / 44,1 kHz, que ocupa más o menos la mitad.',
+  'Backup': 'Copia de seguridad', 'Save a backup…': 'Guardar copia…', 'Restore…': 'Restaurar…', 'Weekly automatic backup': 'Copia automática semanal', 'None yet': 'Todavía ninguna', 'Change folder…': 'Cambiar carpeta…',
+  'Playlists, favorites, stars, plays, settings and images, in one file. Keep it private: it includes your Last.fm connection. Your music isn\'t in it.': 'Listas, favoritos, estrellas, reproducciones, configuración e imágenes, en un solo archivo. No lo compartas: incluye tu conexión con Last.fm. Tu música no está dentro.',
+  'Restore a backup?': '¿Restaurar una copia?', 'Choose the backup…': 'Elegir la copia…',
+  'Your playlists, favorites, stars, plays and settings become the ones in the backup, and Wax restarts. What you have now is saved first, in the automatic backups folder.': 'Tus listas, favoritos, estrellas, reproducciones y configuración pasan a ser los de la copia, y Wax se reinicia. Lo que tienes ahora se guarda antes, en la carpeta de copias automáticas.',
   'Reduce size…': 'Reducir espacio…', 'Reduce size': 'Reducir espacio', 'Reduce': 'Reducir', 'Now': 'Ahora', 'After': 'Después', 'Looking at the files…': 'Mirando los archivos…',
   'There\'s nothing to reduce: only FLAC songs above CD quality can be made smaller without a difference you\'d hear': 'No hay nada que reducir: solo las canciones FLAC de más calidad que un CD pueden ocupar menos sin una diferencia que puedas oír',
   'They stay FLAC, in CD quality, with the same name, tags, cover and lyrics. Each new file is checked before replacing the old one.': 'Siguen siendo FLAC, en calidad de CD, con el mismo nombre, etiquetas, portada y letra. Cada archivo nuevo se comprueba antes de reemplazar al anterior.',
@@ -502,6 +509,10 @@ const ES_RE = [
 
 // Texts with something in the middle: {} is whatever goes there (translated too, when it can be)
 const ES_PARTS = {
+  'Last one: {}': 'Última: {}', 'Backup saved: {}': 'Copia guardada: {}', 'The backup couldn\'t be saved: {}': 'No se pudo guardar la copia: {}', 'The backup couldn\'t be restored: {}': 'No se pudo restaurar la copia: {}',
+  'The automatic backup failed: {}': 'Falló la copia automática: {}', 'Looking at the files… {} of {}': 'Mirando los archivos… {} de {}', '{} album selected': '{} álbum elegido', '{} albums selected': '{} álbumes elegidos',
+  'Reduce {} album?': '¿Reducir {} álbum?', 'Reduce {} albums?': '¿Reducir {} álbumes?',
+  'About {} less. The originals ({}) go to the Recycle Bin, and the space is freed when you empty it. If they don\'t fit there, Windows deletes the oldest files in it for good: with many albums, do a few at a time.': 'Unos {} menos. Los originales ({}) van a la Papelera, y el espacio se libera cuando la vacías. Si no caben, Windows borra para siempre los archivos más antiguos que haya en ella: si son muchos álbumes, hazlo de a pocos.',
   'About {} less': 'Unos {} menos', '{} song reduced · {} less': '{} canción reducida · {} menos', '{} songs reduced · {} less': '{} canciones reducidas · {} menos',
   '{} · {} song stayed as it was ({})': '{} · {} canción quedó como estaba ({})', '{} · {} songs stayed as they were ({})': '{} · {} canciones quedaron como estaban ({})',
   'You can forward port {} (TCP) to this computer in your router\'s settings.': 'Puedes redirigir el puerto {} (TCP) a esta computadora en la configuración de tu router.',

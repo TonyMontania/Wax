@@ -34,6 +34,7 @@ function paletteCommands() {
     goTo('Recently Played', { view: 'recent' }, 'history'), goTo('Folders', { view: 'folders' }), goTo('Local Files', { view: 'local' }, 'music folders'),
     goTo('Your Stats', { view: 'stats' }, 'statistics'), goTo('Play Queue', { view: 'queue' }), goTo('Settings', { view: 'settings' }, 'preferences options'),
     goTo('Equalizer', { view: 'eq' }, 'eq autoeq'), goTo('Library check', { view: 'health' }, 'missing covers lyrics'), goTo('Duplicates', { view: 'duplicates' }),
+    goTo('Reduce size', { view: 'reduce' }, 'space flac shrink'),
     goTo('Listen Together', { view: 'party' }, 'party'),
     { label: 'Play / Pause', kind: 'Player', keys: 'space', run: togglePlay },
     { label: 'Next song', kind: 'Player', run: () => next() }, { label: 'Previous song', kind: 'Player', run: prev },

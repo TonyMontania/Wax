@@ -258,7 +258,7 @@ lyrics/               ← "Architects - Machine.json": LRCLIB answers
 lastfm/  cache/       ← Last.fm, Deezer, MusicBrainz and AutoEQ answers, named after what they're about
 ```
 
-Settings → About opens the program folder and the data folder.
+Settings → About opens the program folder and the data folder. Settings → Library saves and restores a backup of it (also every week, in `Wax backups/` next to the data folder).
 
 ## Keyboard shortcuts
 

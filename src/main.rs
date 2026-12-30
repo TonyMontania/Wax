@@ -18,6 +18,7 @@
 mod albuminfo;
 mod analysis;
 mod audio;
+mod backup;
 mod cast;
 mod covers;
 mod cue;
@@ -214,6 +215,9 @@ fn load_state() -> String {
 
 #[tauri::command]
 fn save_state(json: String) -> Result<(), String> {
+    if backup::RESTORED.load(std::sync::atomic::Ordering::Relaxed) {
+        return Ok(()); // about to restart with the restored one
+    }
     let tmp = data_dir().join("state.json.tmp");
     fs::write(&tmp, json).map_err(|e| e.to_string())?;
     fs::rename(&tmp, data_dir().join("state.json")).map_err(|e| e.to_string())
@@ -359,6 +363,10 @@ fn main() {
             library::append_history_bulk,
             library::write_replaygain,
             library::embed_covers,
+            backup::backup_folder,
+            backup::backup_save,
+            backup::backup_auto,
+            backup::backup_restore,
             shrink::shrink_info,
             shrink::shrink_song,
             library::lyrics_status,
@@ -441,7 +449,6 @@ fn main() {
             phone::phone_start,
             phone::phone_stop,
             phone::phone_library,
-            phone::phone_info,
             party::party_host,
             party::party_update,
             party::party_catalog,

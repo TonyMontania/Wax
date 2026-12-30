@@ -62,6 +62,14 @@ impl Head {
         Head::read(&mut std::io::BufReader::new(fs::File::open(path).map_err(|e| e.to_string())?))
     }
 
+    /// Only the format, from the first bytes: skips the covers, to look at many songs quickly
+    fn peek(path: &str) -> Option<Head> {
+        let mut b = [0u8; 42];
+        fs::File::open(path).ok()?.read_exact(&mut b).ok()?;
+        b[4] |= 0x80; // as if there were nothing else
+        Head::read(&mut Cursor::new(b)).ok()
+    }
+
     /// More than CD quality, in mono or stereo, with a known length (to check the result) of up to
     /// an hour (it's all in memory)
     fn reducible(&self) -> bool {
@@ -96,7 +104,7 @@ fn samples(path: &str, h: &Head, rate: u32, bits: u32, from: f64, secs: f64) -> 
         let d = if dither && x != 0.0 { random() - random() } else { 0.0 };
         out.push((x as f64 * top + d).round().clamp(-top, top - 1.0) as i32);
     };
-    for (l, r) in crate::audio::decode_at(path, rate)?.skip((from * rate as f64) as usize).take((secs * rate as f64) as usize) {
+    for (l, r) in crate::audio::decode_at(path, rate, (from * 1000.0) as u64)?.take((secs * rate as f64) as usize) {
         put(l);
         if h.channels == 2 {
             put(r);
@@ -164,8 +172,12 @@ pub struct Reducible {
 #[tauri::command]
 pub async fn shrink_info(paths: Vec<String>) -> Result<Vec<Reducible>, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let found: Vec<(String, Head, u64)> =
-            paths.into_iter().filter_map(|p| Some((Head::open(&p).ok().filter(Head::reducible)?, fs::metadata(&p).ok()?.len(), p))).map(|(h, size, p)| (p, h, size)).collect();
+        let found: Vec<(String, Head, u64)> = paths
+            .into_iter()
+            .filter(|p| Head::peek(p).is_some_and(|h| h.reducible()))
+            .filter_map(|p| Some((Head::open(&p).ok().filter(Head::reducible)?, fs::metadata(&p).ok()?.len(), p)))
+            .map(|(h, size, p)| (p, h, size))
+            .collect();
         let ratio = |(p, h, _): &(String, Head, u64)| -> Result<f64, String> {
             let from = (h.samples as f64 / h.rate as f64 / 3.0).min(40.0);
             let before = encode(&samples(p, h, h.rate, h.bits, from, 6.0)?, h.rate, h.bits, h.channels)?;
@@ -290,5 +302,31 @@ mod tests {
             println!("{}/{} {} -> estimated {}, saved {saved:?} in {:?}", i.bits, i.rate, i.size, i.after, t.elapsed());
             drop(playing);
         }
+    }
+
+    /// Only reads: WAX_LIBRARY=<library.json> cargo test --release -- --ignored estimates_library
+    #[test]
+    #[ignore = "reads a whole library"]
+    fn estimates_library() {
+        let tracks: serde_json::Value = serde_json::from_str(&fs::read_to_string(std::env::var("WAX_LIBRARY").unwrap()).unwrap()).unwrap();
+        let mut albums = std::collections::BTreeMap::<String, Vec<String>>::new();
+        for t in tracks.as_array().unwrap() {
+            let p = t["path"].as_str().unwrap();
+            if p.ends_with(".flac") {
+                albums.entry(Path::new(p).parent().unwrap().to_string_lossy().into_owned()).or_default().push(p.into());
+            }
+        }
+        let (start, total) = (std::time::Instant::now(), albums.len());
+        let (mut n, mut songs, mut size, mut after) = (0, 0, 0, 0);
+        for (_, paths) in albums {
+            if start.elapsed().as_secs() > 60 {
+                break;
+            }
+            for r in tauri::async_runtime::block_on(shrink_info(paths)).unwrap() {
+                (songs, size, after) = (songs + 1, size + r.size, after + r.after);
+            }
+            n += 1;
+        }
+        println!("{n} of {total} folders in {:?}: {songs} songs, {size} -> {after}", start.elapsed());
     }
 }

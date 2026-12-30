@@ -167,7 +167,6 @@ struct Running {
     shared: Arc<Shared>,
     servers: Vec<Arc<Server>>,
     port: u16,
-    key: String,
     away: bool,
 }
 
@@ -263,7 +262,7 @@ fn start(key: String, away: bool) -> Result<PhoneInfo, String> {
             }
         });
     }
-    *RUNNING.lock().unwrap() = Some(Running { shared, servers, port, key: key.clone(), away });
+    *RUNNING.lock().unwrap() = Some(Running { shared, servers, port, away });
     Ok(info(port, &key))
 }
 
@@ -285,11 +284,6 @@ pub async fn phone_library(library: PhoneLibrary) {
     if let Some(r) = RUNNING.lock().unwrap().as_ref() {
         *r.shared.lib.lock().unwrap() = lib;
     }
-}
-
-#[tauri::command]
-pub fn phone_info() -> Option<PhoneInfo> {
-    RUNNING.lock().unwrap().as_ref().map(|r| info(r.port, &r.key))
 }
 
 fn unhex(s: &str) -> Vec<u8> {

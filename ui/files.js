@@ -256,16 +256,16 @@ async function importM3U() {
 }
 
 /* ───────────── Reduce size: high-resolution FLAC → CD quality (src/shrink.rs) ───────────── */
+const flacsOf = a => a.tracks.map(i => S.tracks[i]).filter(t => !t.cue && /\.flac$/i.test(t.path)).map(t => t.path);
+const qualitiesOf = list => [...new Set(list.map(x => `${x.bits}-bit / ${x.rate / 1000} kHz`))].join(', ');
 async function reduceSize(a) {
   if (busy()) return;
   toast('Looking at the files…');
-  const paths = a.tracks.map(i => S.tracks[i]).filter(t => !t.cue && /\.flac$/i.test(t.path)).map(t => t.path);
-  const list = await invoke('shrink_info', { paths }).catch(() => []);
+  const list = await invoke('shrink_info', { paths: flacsOf(a) }).catch(() => []);
   if (!list.length) { toast("There's nothing to reduce: only FLAC songs above CD quality can be made smaller without a difference you'd hear", 6000); return; }
   const sum = k => list.reduce((n, x) => n + x[k], 0), size = sum('size'), after = sum('after');
-  const kinds = [...new Set(list.map(x => `${x.bits}-bit / ${x.rate / 1000} kHz`))].join(', ');
   dialog(`<h2>Reduce size</h2><p class="one">${esc(a.title)}</p>
-    <div class="shr"><span>Now</span><i><b style="width:100%"></b></i><span>${fmtSize(size)}</span><span class="sub">${kinds}</span>
+    <div class="shr"><span>Now</span><i><b style="width:100%"></b></i><span>${fmtSize(size)}</span><span class="sub">${qualitiesOf(list)}</span>
       <span>After</span><i><b style="width:${Math.round(after / size * 100)}%"></b></i><span>≈ ${fmtSize(after)}</span><span class="sub">16-bit / 44.1 kHz</span></div>
     <p><span>${plural(list.length, 'song', 'songs')}</span> · <b>${`About ${fmtSize(size - after)} less`}</b></p>
     <p class="sub">They stay FLAC, in CD quality, with the same name, tags, cover and lyrics. Each new file is checked before replacing the old one.</p>
@@ -291,8 +291,115 @@ async function runReduce(paths) {
   };
   await Promise.all([work(), work()]);
   await rescan({ quiet: true });
+  if (route.view === 'reduce') rerender();
   const msg = `${plural(done - errors.length, 'song reduced', 'songs reduced')} · ${fmtSize(saved)} less`;
   if (errors.length) console.warn('reduce size', errors);
   const all = errors.length ? `${msg} · ${plural(errors.length, 'song stayed as it was', 'songs stayed as they were')} (${errors[0]})` : msg;
   if (Task.cur === task) task.finish(all, 9000); else toast(all, 9000);
 }
+
+// The whole library: every album that can take less, the biggest savings first
+const Reduce = { seen: new Map(), picked: new Set(), run: 0 };   // seen: album → { sig, list }
+const reduceSig = a => a.tracks.reduce((n, i) => n + (S.tracks[i].size || 0), 0);
+function reduceRows() {
+  return S.albums.map(a => {
+    const got = Reduce.seen.get(a.key); if (!got || got.sig !== reduceSig(a) || !got.list.length) return null;
+    const sum = k => got.list.reduce((n, x) => n + x[k], 0);
+    return { a, list: got.list, size: sum('size'), after: sum('after'), saves: sum('size') - sum('after') };
+  }).filter(Boolean).sort((x, y) => y.saves - x.saves);
+}
+VIEWS.reduce = () => {
+  setTimeout(reduceScan);
+  return `<div class="page-h"><h1>Reduce size</h1></div>
+    <p class="sub">Albums above CD quality, turned into 16-bit / 44.1 kHz FLAC. They keep their names, tags, covers and lyrics.</p>
+    <div class="row red-top"><span id="red-sum"></span><span class="grow"></span><span class="sub" id="red-prog"></span>
+      <button class="btn btn-ghost btn-sm" data-action="reduce-all">Select all</button><button class="btn btn-green btn-sm" data-action="reduce-go" id="red-go">Reduce…</button></div>
+    <div id="red-list"></div>`;
+};
+function paintReduce(scanning) {
+  const box = $('#red-list'); if (!box) return;
+  const rows = reduceRows();
+  Reduce.picked = new Set(rows.filter(r => Reduce.picked.has(r.a.key)).map(r => r.a.key));
+  box.innerHTML = rows.map(r => `<label class="red-r"><input type="checkbox" data-red="${esc(r.a.key)}" ${Reduce.picked.has(r.a.key) ? 'checked' : ''}>
+      <span class="red-n"><b>${esc(r.a.title)}</b><span class="sub">${esc(r.a.artist)}</span></span><span class="sub red-c">${plural(r.list.length, 'song', 'songs')}</span>
+      <span class="sub">${qualitiesOf(r.list)}</span><span>${fmtSize(r.size)} → ≈ ${fmtSize(r.after)}</span><b class="red-s">−${fmtSize(r.saves)}</b></label>`).join('')
+    || (scanning ? '' : `<div class="empty"><div class="big-ic">${ic('note', 80)}</div><h2>Nothing to reduce</h2><p>No FLAC in your library is above CD quality.</p></div>`);
+  paintReduceSum(rows);
+}
+function paintReduceSum(rows = reduceRows()) {
+  const on = rows.filter(r => Reduce.picked.has(r.a.key)), list = on.length ? on : rows, saves = list.reduce((n, r) => n + r.saves, 0);
+  $('#red-sum').innerHTML = rows.length ? `<span>${on.length ? plural(on.length, 'album selected', 'albums selected') : plural(rows.length, 'album', 'albums')}</span> · <b>${`About ${fmtSize(saves)} less`}</b>` : '';
+  $('#red-go').disabled = !on.length;
+}
+async function reduceScan() {
+  const run = ++Reduce.run, here = () => run === Reduce.run && route.view === 'reduce' && $('#red-list');
+  const left = S.albums.filter(a => Reduce.seen.get(a.key)?.sig !== reduceSig(a)), total = left.length;
+  let done = 0, painted = 0;
+  paintReduce(total > 0);
+  const work = async () => {
+    while (left.length && here()) {
+      const a = left.shift(), sig = reduceSig(a), paths = flacsOf(a);
+      const list = paths.length ? await invoke('shrink_info', { paths }).catch(() => []) : [];
+      Reduce.seen.set(a.key, { sig, list });
+      if (!here()) return;
+      $('#red-prog').textContent = ++done < total ? `Looking at the files… ${done} of ${total}` : '';
+      if (list.length && performance.now() - painted > 700) { painted = performance.now(); paintReduce(true); }
+    }
+  };
+  await Promise.all([work(), work(), work()]);
+  if (here()) paintReduce(false);
+}
+view.addEventListener('change', e => {
+  const k = e.target.dataset?.red; if (!k) return;
+  if (e.target.checked) Reduce.picked.add(k); else Reduce.picked.delete(k);
+  paintReduceSum();
+});
+addActions({
+  'reduce-all': () => {
+    const rows = reduceRows();
+    Reduce.picked = Reduce.picked.size === rows.length ? new Set() : new Set(rows.map(r => r.a.key));
+    paintReduce(true);
+  },
+  'reduce-go': async () => {
+    if (busy()) return;
+    const on = reduceRows().filter(r => Reduce.picked.has(r.a.key)); if (!on.length) return;
+    const size = on.reduce((n, r) => n + r.size, 0), saves = on.reduce((n, r) => n + r.saves, 0);
+    if (!await confirmBox(`Reduce ${plural(on.length, 'album', 'albums')}?`, `About ${fmtSize(saves)} less. The originals (${fmtSize(size)}) go to the Recycle Bin, and the space is freed when you empty it. If they don't fit there, Windows deletes the oldest files in it for good: with many albums, do a few at a time.`, 'Reduce')) return;
+    Reduce.picked.clear();
+    runReduce(on.flatMap(r => r.list.map(x => x.path)));
+  },
+});
+
+/* ───────────── Backup (src/backup.rs) ───────────── */
+const today = () => new Date().toLocaleDateString('sv');   // 2026-12-30
+const Backup = { dir: '' };
+function backupRows() {
+  const p = S.prefs;
+  if (!Backup.dir) invoke('backup_folder', { dir: p.backupDir || null }).then(d => { Backup.dir = d; const el = $('#bk-dir'); if (el) el.textContent = d; }).catch(() => {});
+  return setRow('Backup', 'Playlists, favorites, stars, plays, settings and images, in one file. Keep it private: it includes your Last.fm connection. Your music isn\'t in it.', `<button class="btn btn-ghost btn-sm" data-action="backup-save">Save a backup…</button> <button class="btn btn-ghost btn-sm" data-action="backup-restore">Restore…</button>`)
+    + setRow('Weekly automatic backup', `<span>${p.backupAt ? `Last one: ${new Date(p.backupAt).toLocaleDateString()}` : 'None yet'}</span> · <code id="bk-dir">${esc(Backup.dir)}</code>`, `<button class="btn btn-ghost btn-sm" data-action="backup-dir">Change folder…</button> ${sw('autoBackup', true)}`);
+}
+async function autoBackup() {
+  if (S.prefs.autoBackup === false || !S.tracks.length || Date.now() - (S.prefs.backupAt || 0) < 7 * 864e5) return;
+  await flushPrefs();
+  try { await invoke('backup_auto', { dir: S.prefs.backupDir || null, day: today() }); S.prefs.backupAt = Date.now(); savePrefs(); rerenderSettings(); }
+  catch (e) { toast(`The automatic backup failed: ${e}`, 8000); }
+}
+setTimeout(autoBackup, 15000);
+addActions({
+  'backup-save': async () => {
+    await flushPrefs();
+    try { const to = await invoke('backup_save', { day: today() }); if (to) toast(`Backup saved: ${to}`, 6000); }
+    catch (e) { toast(`The backup couldn't be saved: ${e}`, 8000); }
+  },
+  'backup-dir': async () => {
+    const dir = await invoke('pick_dir', { title: 'Folder for automatic backups' }).catch(() => null); if (!dir) return;
+    S.prefs.backupDir = dir; S.prefs.backupAt = 0; Backup.dir = ''; savePrefs(); autoBackup(); rerenderSettings();
+  },
+  'backup-restore': async () => {
+    if (!await confirmBox('Restore a backup?', 'Your playlists, favorites, stars, plays and settings become the ones in the backup, and Wax restarts. What you have now is saved first, in the automatic backups folder.', 'Choose the backup…')) return;
+    await flushPrefs();
+    try { if (await invoke('backup_restore', { dir: S.prefs.backupDir || null, day: today() })) await invoke('restart_app'); }
+    catch (e) { toast(`The backup couldn't be restored: ${e}`, 8000); }
+  },
+});

@@ -63,6 +63,7 @@
     covers_status: ({ albums }) => albums.map((a, k) => ({ embedded: k % 3 === 0, any: k % 7 !== 0 })),
     lyrics_status: ({ paths }) => paths.map((_, k) => k % 4 !== 0),
     trash_files: () => [], copy_files: ({ items }) => ({ copied: items.length, skipped: 0, errors: [] }), pick_dir: () => 'E:\\USB',
+    backup_folder: ({ dir }) => dir || 'F:\\Apps\\Wax\\Wax backups', backup_save: () => 'F:\\Wax backup.zip', backup_auto: () => null, backup_restore: () => false,
     shrink_info: ({ paths }) => paths.map(path => ({ path, bits: 24, rate: 96000, size: 88e6, after: 38e6 })), shrink_song: () => new Promise(r => setTimeout(() => r(50e6), 700)),
     embed_covers: () => ({ tracks: [], errors: [] }), write_replaygain: () => ({ tracks: [], errors: [] }),
     discord_update: () => {}, lastfm_love: () => {}, append_history_bulk: () => {},

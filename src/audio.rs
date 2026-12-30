@@ -371,9 +371,13 @@ pub fn decode_for_mp3(path: &str) -> Result<(Decoded, u32), String> {
     Ok((Decoded(Buffered::spawn(dec, rate)), rate))
 }
 
-/// Opens a file for converting, at the rate asked for
-pub fn decode_at(path: &str, rate: u32) -> Result<Decoded, String> {
-    Ok(Decoded(Buffered::spawn(SymSource::open(path)?, rate)))
+/// Opens a file for converting, at the rate asked for and from a moment of the song
+pub fn decode_at(path: &str, rate: u32, from_ms: u64) -> Result<Decoded, String> {
+    let mut dec = SymSource::open(path)?;
+    if from_ms > 0 && !dec.seek(from_ms) {
+        return Err("Couldn't seek".into());
+    }
+    Ok(Decoded(Buffered::spawn(dec, rate)))
 }
 
 /// Decoder → stereo → output rate, in chunks. Ends when the track ends or nobody listens.
