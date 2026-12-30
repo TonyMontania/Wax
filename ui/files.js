@@ -278,6 +278,7 @@ async function reduceSize(a) {
   };
 }
 async function runReduce(paths) {
+  if (busy()) return;
   const task = startTask('Reducing size'), left = [...paths], errors = [];
   let done = 0, saved = 0;
   task.update(0, paths.length);
@@ -385,7 +386,7 @@ async function autoBackup() {
   try { await invoke('backup_auto', { dir: S.prefs.backupDir || null, day: today() }); S.prefs.backupAt = Date.now(); savePrefs(); rerenderSettings(); }
   catch (e) { toast(`The automatic backup failed: ${e}`, 8000); }
 }
-setTimeout(autoBackup, 15000);
+setTimeout(autoBackup, 15000); setInterval(autoBackup, 36e5);
 addActions({
   'backup-save': async () => {
     await flushPrefs();

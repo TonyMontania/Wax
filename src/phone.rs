@@ -322,10 +322,8 @@ fn authorize(req: &Request, sh: &Shared) -> Result<(), (u16, &'static str)> {
     Ok(())
 }
 
-/// The app's installer, when it comes with Wax
-fn apk() -> Option<PathBuf> {
-    std::env::current_exe().ok()?.parent().map(|d| d.join("Wax.apk")).filter(|p| p.is_file())
-}
+/// The app's installer, inside Wax: every kind of install and update brings it (docs/RELEASING.md)
+const APK: &[u8] = include_bytes!("../android/Wax.apk");
 
 fn handle(req: Request, sh: &Shared) {
     let url = req.url().to_string();
@@ -334,16 +332,16 @@ fn handle(req: Request, sh: &Shared) {
     match path {
         // The page the QR code opens: it hands the key to the app
         "/" => {
-            let page = PAGE.replace("{{apk}}", if apk().is_some() { "" } else { "hidden" });
-            let r = Response::from_string(page).with_header(header("Content-Type", "text/html; charset=utf-8")).with_header(header("Cache-Control", "no-store"));
+            let r = Response::from_string(PAGE).with_header(header("Content-Type", "text/html; charset=utf-8")).with_header(header("Cache-Control", "no-store"));
             let _ = req.respond(r);
             return;
         }
         "/wax.apk" => {
-            return match apk() {
-                Some(p) => serve_file(req, &p),
-                None => reply_json(req, 404, &json!({ "error": "missing" })),
-            }
+            let r = Response::from_data(APK)
+                .with_header(header("Content-Type", "application/vnd.android.package-archive"))
+                .with_header(header("Content-Disposition", "attachment; filename=\"Wax.apk\""));
+            let _ = req.respond(r);
+            return;
         }
         "/api/time" => return reply_json(req, 200, &json!({ "now": now_ms() })),
         _ => {}
@@ -535,6 +533,8 @@ mod tests {
         assert_eq!(fs::read_to_string(dir.join("song.lrc")).unwrap(), "[00:01.00]Hello");
         assert_eq!(send(&format!("/api/lyrics/{id}?save=x"), &key, now_ms(), "l3", None).0, 500);
         // The page of the QR code is open, and doesn't have the key
+        let app = agent.get(format!("{base}/wax.apk")).call().unwrap().into_body().read_to_vec().unwrap();
+        assert!(app == APK && app.starts_with(b"PK"));
         let page = agent.get(format!("{base}/")).call().unwrap().into_body().read_to_string().unwrap();
         assert!(page.contains("wax://pair") && !page.contains(&i.key));
         // Whoever keeps guessing gets blocked

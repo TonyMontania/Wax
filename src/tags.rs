@@ -363,16 +363,15 @@ fn read_id3v2(p: &Path) -> Option<Option<lofty::id3::v2::Id3v2Tag>> {
     Some(mp3.id3v2_mut().map(std::mem::take))
 }
 
-/// lofty damages the start of the audio when a FLAC's last block is, for example, its seek table:
-/// those files get an empty block at the end first.
+/// Without an empty block (padding) at the end of a FLAC's header, lofty writes a byte in the wrong
+/// place: in the seek table or at the start of the audio. Those files get that block first.
 fn pad_flac(path: &Path) -> std::io::Result<()> {
     let mut b = fs::read(path)?;
     let mut at = if b.starts_with(b"fLaC") { 4 } else { return Ok(()) };
     while let Some(&[t, x, y, z]) = b.get(at..at + 4) {
         let end = at + 4 + u32::from_be_bytes([0, x, y, z]) as usize;
         if t & 0x80 != 0 {
-            // 1 = padding, 4 = tags, 6 = picture: lofty handles these well
-            if matches!(t & 0x7f, 1 | 4 | 6) || end > b.len() {
+            if t & 0x7f == 1 || end > b.len() {
                 return Ok(());
             }
             b[at] = t & 0x7f;
@@ -608,6 +607,55 @@ mod tests {
             assert_eq!(stars, 4, "{name} after another edit");
             // …and the other fields are still there
             assert_eq!(read_one(&path.to_string_lossy()).fields.get("composer").map(String::as_str), Some("Alex Turner; Jamie Cook"), "{name}");
+        }
+    }
+
+    /// Whatever block a FLAC's header ends with, editing its tags changes nothing else
+    #[test]
+    fn editing_a_flac_only_changes_its_tags() {
+        // (type, content) of each block, and the audio
+        fn parts(b: &[u8]) -> (Vec<(u8, Vec<u8>)>, Vec<u8>) {
+            let (mut at, mut out) = (4, Vec::new());
+            loop {
+                let n = u32::from_be_bytes([0, b[at + 1], b[at + 2], b[at + 3]]) as usize;
+                out.push((b[at] & 0x7f, b[at + 4..at + 4 + n].to_vec()));
+                let last = b[at] & 0x80 != 0;
+                at += 4 + n;
+                if last {
+                    return (out, b[at..].to_vec());
+                }
+            }
+        }
+        let (blocks, audio) = parts(&fs::read(format!("{}/a.flac", crate::test_audio_dir())).unwrap());
+        let info = blocks[0].clone();
+        let seek = (3u8, (0..18 * 40).map(|i| i as u8).collect::<Vec<u8>>());
+        let tags = (4u8, [&3u32.to_le_bytes()[..], b"abc", &1u32.to_le_bytes(), &7u32.to_le_bytes(), b"TITLE=a"].concat());
+        let app = (2u8, vec![9; 30]);
+        for (n, header) in
+            [vec![&info], vec![&info, &seek], vec![&info, &tags], vec![&info, &seek, &tags], vec![&info, &tags, &seek], vec![&info, &seek, &tags, &app]].into_iter().enumerate()
+        {
+            let mut b = b"fLaC".to_vec();
+            for (i, (t, d)) in header.iter().enumerate() {
+                b.push(t | if i + 1 == header.len() { 0x80 } else { 0 });
+                b.extend_from_slice(&(d.len() as u32).to_be_bytes()[1..]);
+                b.extend_from_slice(d);
+            }
+            b.extend_from_slice(&audio);
+            let path = std::env::temp_dir().join(format!("wax_flac_header_{n}.flac"));
+            fs::write(&path, b).unwrap();
+            for title in ["One", "Two"] {
+                edit_tag(&path.to_string_lossy(), |t| {
+                    t.set_title(title.into());
+                    Ok(())
+                })
+                .unwrap();
+            }
+            let (got, sound) = parts(&fs::read(&path).unwrap());
+            let others = |v: &[(u8, Vec<u8>)]| v.iter().filter(|b| b.0 != 1 && b.0 != 4).cloned().collect::<Vec<_>>();
+            assert_eq!(others(&got), others(&header.iter().map(|b| (*b).clone()).collect::<Vec<_>>()), "header {n}");
+            assert!(sound == audio, "audio of header {n}");
+            assert_eq!(lofty::read_from_path(&path).unwrap().primary_tag().unwrap().title().as_deref(), Some("Two"));
+            let _ = fs::remove_file(&path);
         }
     }
 }

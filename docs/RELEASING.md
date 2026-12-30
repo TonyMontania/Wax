@@ -8,6 +8,17 @@ The version lives in one place: `version` in `Cargo.toml`. The in-app updater on
 release whose number is higher than the installed one, so every release needs a new number.
 Add what changed to `CHANGELOG.md` (what users see, not internals).
 
+The phone app goes inside Wax (`android/Wax.apk`), and its version is the same one. After changing
+the number, or anything in `android/`, build it on the maintainer's computer and commit it:
+
+```bash
+cd android && ./gradlew assembleRelease testDebugUnitTest
+cp app/build/outputs/apk/release/app-release.apk Wax.apk
+```
+
+It has to be signed with the same key every time (`~/.android/debug.keystore`: keep a copy). With
+another one, phones refuse the update until the app is uninstalled.
+
 ## 2. Build
 
 Run the **Build** workflow (Actions → Build → Run workflow). It makes, for each system, the files

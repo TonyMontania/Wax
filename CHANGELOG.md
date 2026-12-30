@@ -2,10 +2,9 @@
 
 What changed in each version of Wax, as you'd notice it in the app.
 
-## Next version (not released yet)
+## 1.2.0
 
 - **Wax on your phone**: an Android app with your library. It plays the songs from your computer, at home or (if you turn it on and your router allows it) away from home, without accounts or other services, and shows synced lyrics (yours or LRCLIB's), and downloads albums, playlists and songs to listen offline with their tags, cover and lyrics, as they are or as smaller MP3s. Lyrics can be searched, saved as .lrc or embedded in the file from the phone too. Settings → General → Wax on your phone, then scan the QR code
-- Fixed: editing the tags of a FLAC whose header ends with a seek table damaged the first instant of the song
 - **Backup** (Settings → Library): playlists, favorites, stars, plays, settings and images in one file, saved every week by itself and easy to restore
 - **Reduce size**: right-click an album (or Settings → Library, for all of them) with high-resolution FLAC songs (24-bit or above 48 kHz) to turn them into CD quality, about half the size. They're still FLAC, with their tags, cover and lyrics; the originals go to the Recycle Bin
 - **Settings use the whole window**: in columns when it's wide, with the search above the categories
@@ -51,6 +50,7 @@ What changed in each version of Wax, as you'd notice it in the app.
 - **Ratings in your files**: stars set in MusicBee, foobar2000 or Windows show up in Wax; turn on Settings → Library → Save ratings in the files and Wax's stars go into the songs' tags too (MP3, FLAC, OGG)
 - Editing an MP3's tags no longer drops what Wax doesn't use (ratings from other programs, private data) or all but the last of several genres or artists
 - **Album folders right inside a music folder** (soundtracks, compilations) are one artist and one album, named after the folder, even when each song credits different people in its album-artist tag ("Written by: …")
+- Fixed: editing the tags of a FLAC whose header ends with a seek table damaged the first instant of the song
 
 ## 1.1.3
 

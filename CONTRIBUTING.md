@@ -59,7 +59,7 @@ Some tests need the network or the real system, and are skipped unless asked for
 | `src/shrink.rs` | Reduce size: high-resolution FLAC to CD quality |
 | `src/names.rs` | Official English names of Japanese, Chinese and Korean songs (Apple Music, Deezer) |
 | `src/phone.rs`, `src/phone.html` | The phone app's server: signed requests, library, songs (as they are or as MP3), covers; the page of the QR code |
-| `android/` | The phone app (Kotlin + Media3; its interface is `app/src/main/assets/index.html`). Build it with `./gradlew assembleRelease` |
+| `android/` | The phone app (Kotlin + Media3; its interface is `app/src/main/assets/index.html`). Build it with `./gradlew assembleRelease`; `Wax.apk` is the built one that goes inside Wax |
 | `src/cast.rs` | Playing on Chromecast and DLNA / UPnP devices: finding them, serving the song, controlling them |
 | `src/albuminfo.rs` | Album info from MusicBrainz, Deezer, Apple Music and Discogs |
 | `src/itunes.rs` | Reading an iTunes / MusicBee library XML |

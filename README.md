@@ -137,7 +137,7 @@ Building from source? See [CONTRIBUTING.md → Running locally](CONTRIBUTING.md#
 
 **Listen**
 
-- **Own audio engine** in Rust (symphonia): MP3, FLAC, OGG, M4A/AAC, ALAC, WAV, AIFF; OPUS through the WebView
+- **Own audio engine** in Rust (symphonia): MP3, FLAC, OGG, M4A/AAC, ALAC, WAV, AIFF, OPUS
 - **Gapless** playback (encoder silence trimmed) and **crossfade** 0–12 s, skipped inside live / concept albums
 - **ReplayGain** from tags or Wax's own **EBU R128** analysis (track / album), preamp, clipping protection
 - **10-band equalizer** with presets, **AutoEQ** for ~9,000 headphones, **crossfeed**
@@ -145,7 +145,10 @@ Building from source? See [CONTRIBUTING.md → Running locally](CONTRIBUTING.md#
 - High-quality resampling and a 3 s decode buffer: no stutter, no harsh highs
 - **CUE sheets** — one-file albums split into sample-exact, gapless tracks
 - **Synced lyrics** column (LRCGET `.lrc`, embedded, LRCLIB) and **full-screen Now Playing** (F11) — cover and artist photo in turn, its own volume
-- **Auto DJ**, artist **Radio**, **sleep timer**, mini player
+- **On your Android phone** — an app that plays your computer's library at home or away, and downloads songs to listen offline; no accounts (Settings → General → Wax on your phone)
+- **Play on Chromecast and DLNA** TVs and speakers
+- **Playback speed** with the same pitch, **visualizer**, waveform seek bar
+- **Auto DJ**, song and artist **Radio**, **sleep timer**, mini player
 
 </td>
 <td width="33%" valign="top">
@@ -154,14 +157,18 @@ Building from source? See [CONTRIBUTING.md → Running locally](CONTRIBUTING.md#
 
 - **Artists = your artist folders** — guests never clutter the list
 - **Browse, Albums, Songs, Genres, Folders**, Recently Played, Favorites, **ratings** — filter and sort every list; albums split by disc
+- **Smart playlists** and **search with filters** (`year:1990-1999`, `rating:>=4`…)
 - **Playlists** with folders, images, descriptions, drag & drop, M3U import / export
 - **Import Spotify playlists** (Exportify CSV) — rebuilt with your files
-- **Edit tags** in bulk, **MusicBrainz** fill-in, **tags from file names**, **fix capitalization**, **credits**
+- **Full tag editor**, **album info online** (MusicBrainz, Deezer, Apple Music, Discogs), **lyrics sync**, **tags from file names**, **fix capitalization**, **credits**
 - **Covers & artist photos** — local, Deezer, or pick your own; embed in bulk
 - **Organize files** with saved patterns — and **undo**
 - **Library check** — missing covers, lyrics, years, track numbers, genres, ReplayGain, with one-click fixes
 - **Duplicates** — keeps the best copy, moves the rest to the Recycle Bin
-- **Copy to a USB stick / phone**, optionally converting to MP3
+- **Reduce size** — high-resolution FLAC to CD quality, about half the space
+- **Backups** of your playlists, plays and settings, every week
+- **Copy or sync to a USB stick / SD card**, optionally converting to MP3
+- **Import from iTunes and MusicBee**
 - New music is picked up as soon as you copy it
 
 </td>
@@ -179,7 +186,7 @@ Building from source? See [CONTRIBUTING.md → Running locally](CONTRIBUTING.md#
 - **Tray**, **global shortcuts**, song-change notification, mini player with volume, a sidebar that folds to its icons
 - **Discord** "Listening to" status
 - **Start with Windows** (or macOS / Linux login), Start-menu shortcut
-- **8 accent colors**
+- **English and Spanish**, **8 accent colors**, command palette (Ctrl+K), zoom
 - **In-app updater** — installs where Wax lives
 - **Portable or installed**, your choice
 

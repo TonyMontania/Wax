@@ -8,3 +8,5 @@
 *.mp3 binary
 *.m4a binary
 *.opus binary
+*.apk binary
+*.jar binary
