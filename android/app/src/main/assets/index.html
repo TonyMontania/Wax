@@ -84,7 +84,7 @@ const I = {
 const QUALITY = [[0, tr('Original', 'Original')], [320, 'MP3 320 kbps'], [192, 'MP3 192 kbps'], [128, 'MP3 128 kbps']];
 
 let info = JSON.parse(Native.info()), lib = { songs: [], albums: [], playlists: [], favorites: [] }, byId = new Map(), D = info.downloads, waiting = new Set(D.waiting);
-let online = true, pl = {}, route = { v: 'home' }, lists = [], growing = [];
+let online = true, rejected = false, pl = {}, route = { v: 'home' }, lists = [], growing = [];
 const stack = [];
 
 async function loadLibrary() {
@@ -197,11 +197,14 @@ function hits(q) {
   return (al.length ? `<h2>${tr('Albums', 'Álbumes')}</h2><div class="shelf">${al.map(card).join('')}</div>` : '') + (s.length ? `<h2>${tr('Songs', 'Canciones')}</h2>${songList(s)}` : '') || empty(tr('No results', 'Sin resultados'), '');
 }
 function pairPage() {
-  $('#nav').hidden = true;
+  $('#nav').hidden = $('#off').hidden = true;
   $('#view').innerHTML = empty('<img src="/logo.png" width="96" height="96"><br>Wax', `${tr('On your computer: Wax → Settings → General → Wax on your phone. Then scan the QR code it shows.', 'En tu computadora: Wax → Configuración → General → Wax en el celular. Después escanea el código QR que aparece.')}</p>
     <p style="margin:20px 0"><button class="btn main" data-scan="1" style="color:#fff">${tr('Scan the code', 'Escanear el código')}</button></p>
     <input type="text" id="link" placeholder="${tr('Or paste the address here', 'O pega la dirección aquí')}"><p><button class="btn" data-link="1">${tr('Connect', 'Conectar')}</button>`);
 }
+
+// Back to the first screen, to scan a code
+function unpair() { info.paired = false; stack.length = 0; route = { v: 'home' }; np.open = false; closeSheet(); drawNp(); draw(); }
 
 function draw(same = false) {
   if (!info.paired) { pairPage(); return; }
@@ -215,7 +218,7 @@ function draw(same = false) {
   $('#nav').innerHTML = [['home', I.home, tr('Home', 'Inicio')], ['search', I.search, tr('Search', 'Buscar')], ['lib', I.lib, tr('Library', 'Biblioteca')], ['down', I.down, tr('Downloads', 'Descargas')], ['set', I.gear, tr('Settings', 'Ajustes')]]
     .map(([k, i, l]) => `<button data-go="${k}" class="${at === k ? 'on' : ''}">${i}${l}</button>`).join('');
   $('#off').hidden = online;
-  $('#off').textContent = tr("The computer doesn't answer: only downloads play", 'La computadora no responde: solo suenan las descargas');
+  $('#off').textContent = rejected ? tr('Your computer has a new code. Tap here to scan it', 'Tu computadora tiene un código nuevo. Toca aquí para escanearlo') : tr("The computer doesn't answer: only downloads play", 'La computadora no responde: solo suenan las descargas');
 }
 function go(v, a) { route.top = $('#view').scrollTop; stack.push(route); route = { v, a }; draw(); }
 function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 2600); }
@@ -503,7 +506,8 @@ document.addEventListener('click', e => {
   else if (at('id')) { const r = e.target.closest('[data-id]').dataset; play(lists[r.l], +r.i); }
   else if (at('cancel')) Native.cancel();
   else if (at('refresh')) { Native.refresh(); toast(tr('Looking for the computer…', 'Buscando la computadora…')); }
-  else if (at('forget')) sheet(tr('Disconnect from your computer?', '¿Desconectar de tu computadora?'), [[tr('Disconnect', 'Desconectar'), '', () => { Native.forget(); location.reload(); }], [tr('Cancel', 'Cancelar'), '', () => {}]], tr('Your downloads stay on the phone.', 'Tus descargas quedan en el teléfono.'));
+  else if (at('forget')) sheet(tr('Disconnect from your computer?', '¿Desconectar de tu computadora?'), [[tr('Disconnect', 'Desconectar'), '', () => { Native.forget(); lib = { songs: [], albums: [], playlists: [], favorites: [] }; byId = new Map(); online = true; rejected = false; unpair(); }], [tr('Cancel', 'Cancelar'), '', () => {}]], tr('Your downloads stay on the phone.', 'Tus descargas quedan en el teléfono.'));
+  else if (e.target.id === 'off') { if (rejected) unpair(); }
   else if (at('scan')) Native.scan(tr('Point at the code Wax shows on your computer', 'Apunta al código que muestra Wax en tu computadora'));
   else if (at('link')) connect($('#link').value, tr("That isn't Wax's address", 'Esa no es la dirección de Wax'));
 });
@@ -516,6 +520,7 @@ const wax = {
   back() {
     if (!$('#sheet').hidden) { closeSheet(); return true; }
     if (np.open) { if (np.lyrics) np.lyrics = false; else np.open = false; np.on = -1; drawNp(); return true; }
+    if (rejected && !info.paired) { info.paired = true; draw(); return true; }
     if (!stack.length) return false;
     route = stack.pop(); draw(); return true;
   },
@@ -526,10 +531,11 @@ const wax = {
       if (v.error && !wax.err) toast(tr("The computer doesn't answer", 'La computadora no responde')); wax.err = v.error;
     } else if (what === 'downloads') { const n = waiting.size; D = { ...D, ...v }; waiting = new Set(v.waiting); if ((v.songs || n !== waiting.size) && ['down', 'album', 'playlist'].includes(route.v)) draw(true); drawNp(); }
     else if (what === 'online') { if (online !== v) { online = v; if (route.v !== 'search') draw(true); } }
+    else if (what === 'rejected') { if (!rejected) { online = false; rejected = true; if (Object.keys(D.songs).length) draw(true); else unpair(); } }
     else if (what === 'library') loadLibrary();
     else if (what === 'pair') askPair(v);
     else if (what === 'scan') connect(v, tr("That isn't Wax's code", 'Ese no es el código de Wax'));
-    else if (what === 'paired') { if (v) { info = JSON.parse(Native.info()); online = true; draw(); loadLibrary(); toast(tr('Connected', 'Conectado')); } else toast(tr("Couldn't connect. The phone has to be on the same Wi-Fi as the computer.", 'No se pudo conectar. El teléfono tiene que estar en la misma Wi-Fi que la computadora.')); }
+    else if (what === 'paired') { if (v) { info = JSON.parse(Native.info()); online = true; rejected = false; draw(); loadLibrary(); toast(tr('Connected', 'Conectado')); } else toast(tr("Couldn't connect. The phone has to be on the same Wi-Fi as the computer.", 'No se pudo conectar. El teléfono tiene que estar en la misma Wi-Fi que la computadora.')); }
     else if (what === 'queue') sheet(tr('Play queue', 'Cola de reproducción'), v.map(x => [song(x.id)?.t || '?', song(x.id)?.a, () => control('jump', x.i)]));
   },
 };

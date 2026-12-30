@@ -44,6 +44,9 @@ object Wax {
     /** Which address answers now ("192.168.1.10:47960"), and how far ahead the computer's clock is */
     @Volatile private var base: String? = null
     @Volatile private var offset = 0L
+    /** The computer has a new code: asking again with the old one would only get this phone blocked */
+    @Volatile var rejected = false
+        private set
 
     val key: String get() = prefs.getString("key", "")!!
     val paired: Boolean get() = key.isNotEmpty()
@@ -73,6 +76,8 @@ object Wax {
     fun pair(host: String, newKey: String): Boolean {
         if (!Regex("[0-9a-fA-F]{32}").matches(newKey) || !Regex("[\\w.:\\[\\]-]+").matches(host)) return false
         val (oldKey, old) = key to addrs
+        val was = rejected
+        rejected = false
         prefs.edit().putString("key", newKey).commit()
         addrs = listOf(host)
         lost()
@@ -82,6 +87,7 @@ object Wax {
         } catch (_: IOException) {
             prefs.edit().putString("key", oldKey).commit()
             addrs = old
+            rejected = was
             lost()
             false
         }
@@ -122,6 +128,7 @@ object Wax {
 
     /** A signed request. When the address stopped answering, it looks for the computer once more. */
     fun open(path: String, from: Long = 0): HttpURLConnection {
+        if (rejected) throw IOException("HTTP 403")
         for (again in listOf(true, false)) {
             val c = URL("http://${find()}$path").openConnection() as HttpURLConnection
             c.connectTimeout = 8000
@@ -135,6 +142,7 @@ object Wax {
                 if (again) continue
                 throw e
             }
+            if (c.responseCode == 403 && c.errorStream?.use { it.readBytes().decodeToString() }?.contains("\"key\"") == true) rejected = true
             throw IOException("HTTP ${c.responseCode}")
         }
         throw IOException()
@@ -160,6 +168,7 @@ object Wax {
     fun forget() {
         prefs.edit().remove("key").remove("addrs").remove("version").commit()
         libraryFile.delete()
+        rejected = false
         lost()
     }
 }

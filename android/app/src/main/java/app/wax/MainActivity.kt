@@ -146,7 +146,7 @@ class MainActivity : Activity(), Player.Listener {
                 if (changed || !covers) Images.syncAll()
                 covers = true
             } catch (_: Exception) {
-                say("online", false)
+                say(if (Wax.rejected) "rejected" else "online", false)
             }
         }
     }
@@ -214,7 +214,11 @@ class MainActivity : Activity(), Player.Listener {
             }
         }
 
-        @JavascriptInterface fun forget() { Wax.forget() }
+        @JavascriptInterface fun forget() {
+            Wax.forget()
+            Downloads.cancel()
+            main.post { player.stop(); player.clearMediaItems() }
+        }
         @JavascriptInterface fun refresh() = this@MainActivity.refresh()
         @JavascriptInterface fun drawn() { drawn = true }
         @JavascriptInterface fun state() = this@MainActivity.tell()
