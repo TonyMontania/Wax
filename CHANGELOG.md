@@ -5,6 +5,8 @@ What changed in each version of Wax, as you'd notice it in the app.
 ## Next version (not released yet)
 
 - **Wax on your phone**: an Android app with your library. It plays the songs from your computer, at home or (if you turn it on and your router allows it) away from home, without accounts or other services, and shows synced lyrics (yours or LRCLIB's), and downloads albums, playlists and songs to listen offline with their tags, cover and lyrics, as they are or as smaller MP3s. Lyrics can be searched, saved as .lrc or embedded in the file from the phone too. Settings → General → Wax on your phone, then scan the QR code
+- Fixed: editing the tags of a FLAC whose header ends with a seek table damaged the first instant of the song
+- **Reduce size**: right-click an album with high-resolution FLAC songs (24-bit or above 48 kHz) to turn them into CD quality, about half the size. They're still FLAC, with their tags, cover and lyrics; the originals go to the Recycle Bin
 - **Settings use the whole window**: in columns when it's wide, with the search above the categories
 - **English names** for Japanese, Chinese and Korean songs and albums, when they have an official one (Settings → General). Only on screen, here and on your phone: files, tags and lyrics keep the original, and searching finds both
 - **Album pages say more**: a description (Last.fm or Wikipedia), release date, label, genres and format

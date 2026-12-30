@@ -60,6 +60,11 @@ const ES = {
   'Added to Your Favorites': 'Agregado a Tus favoritos', 'Go to song radio': 'Ir a la radio de la canción', 'Go to artist': 'Ir al artista', 'Go to album': 'Ir al álbum',
   'Add to playlist': 'Agregar a una lista', 'Rate': 'Calificar', 'Clear rating': 'Quitar calificación', 'Remove from this playlist': 'Quitar de esta lista',
   'Remove from queue': 'Quitar de la cola', 'Edit info…': 'Editar información…', 'Organize files…': 'Organizar archivos…', 'Rename files from tags…': 'Renombrar archivos desde las etiquetas…',
+  'Reduce size…': 'Reducir espacio…', 'Reduce size': 'Reducir espacio', 'Reduce': 'Reducir', 'Now': 'Ahora', 'After': 'Después', 'Looking at the files…': 'Mirando los archivos…',
+  'There\'s nothing to reduce: only FLAC songs above CD quality can be made smaller without a difference you\'d hear': 'No hay nada que reducir: solo las canciones FLAC de más calidad que un CD pueden ocupar menos sin una diferencia que puedas oír',
+  'They stay FLAC, in CD quality, with the same name, tags, cover and lyrics. Each new file is checked before replacing the old one.': 'Siguen siendo FLAC, en calidad de CD, con el mismo nombre, etiquetas, portada y letra. Cada archivo nuevo se comprueba antes de reemplazar al anterior.',
+  'The originals go to the Recycle Bin: the space is freed when you empty it, and after that there\'s no way back.': 'Los originales van a la Papelera: el espacio se libera cuando la vacías, y después ya no hay vuelta atrás.',
+  'Reducing size': 'Reduciendo espacio',
   'Download lyrics…': 'Descargar letras…', 'Sync lyrics…': 'Sincronizar letra…', 'Show credits': 'Ver créditos', 'Tags from file name…': 'Etiquetas desde el nombre del archivo…',
   'Fix capitalization…': 'Corregir mayúsculas…', 'Copy to folder…': 'Copiar a una carpeta…', 'Copy file path': 'Copiar la ruta del archivo', 'Path copied': 'Ruta copiada',
   'Album added to the queue': 'Álbum agregado a la cola', 'Edit album info…': 'Editar información del álbum…', 'Find album info online…': 'Buscar información del álbum en internet…', 'Album info': 'Información del álbum',
@@ -433,6 +438,7 @@ const ES = {
 
 // Texts with numbers or names in them
 const ES_RE = [
+  [/^(\d+) of (\d+)$/, (m, a, b) => `${a} de ${b}`],
   // "2007 • 9 songs, 38 min": each part on its own
   [/^.*•.*$/, m => m.split(/( ?• ?)/).map(x => trEs(x) ?? x).join('')],
   [/^(\d[\d,.]*) songs?, (.+)$/, (m, n, rest) => `${n} ${n === '1' ? 'canción' : 'canciones'}, ${trEs(rest) ?? rest}`],
@@ -496,6 +502,8 @@ const ES_RE = [
 
 // Texts with something in the middle: {} is whatever goes there (translated too, when it can be)
 const ES_PARTS = {
+  'About {} less': 'Unos {} menos', '{} song reduced · {} less': '{} canción reducida · {} menos', '{} songs reduced · {} less': '{} canciones reducidas · {} menos',
+  '{} · {} song stayed as it was ({})': '{} · {} canción quedó como estaba ({})', '{} · {} songs stayed as they were ({})': '{} · {} canciones quedaron como estaban ({})',
   'You can forward port {} (TCP) to this computer in your router\'s settings.': 'Puedes redirigir el puerto {} (TCP) a esta computadora en la configuración de tu router.',
   'Your router didn\'t open the port ({}).': 'Tu router no abrió el puerto ({}).',
   'The phone app couldn\'t start: {}': 'No se pudo iniciar la aplicación del teléfono: {}',

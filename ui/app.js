@@ -1291,6 +1291,7 @@ function albumMenu(x, y, key) {
       { label: 'Change cover…', act: () => imagePicker({ kind: 'album', key }) },
       { label: 'Embed cover in the files', act: () => embedCovers([a], true) }] },
     { label: 'Download lyrics…', act: () => batchLyrics(a.tracks) },
+    { label: 'Reduce size…', act: () => reduceSize(a) },
     { label: 'File', sub: [
       { label: 'Show in Explorer', act: () => invoke('reveal', { path: realPath(S.tracks[a.tracks[0]]) }) },
       { label: 'Copy to folder…', act: () => copyToFolder(a.tracks, a.title) },

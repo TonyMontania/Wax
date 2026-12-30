@@ -363,6 +363,27 @@ fn read_id3v2(p: &Path) -> Option<Option<lofty::id3::v2::Id3v2Tag>> {
     Some(mp3.id3v2_mut().map(std::mem::take))
 }
 
+/// lofty damages the start of the audio when a FLAC's last block is, for example, its seek table:
+/// those files get an empty block at the end first.
+fn pad_flac(path: &Path) -> std::io::Result<()> {
+    let mut b = fs::read(path)?;
+    let mut at = if b.starts_with(b"fLaC") { 4 } else { return Ok(()) };
+    while let Some(&[t, x, y, z]) = b.get(at..at + 4) {
+        let end = at + 4 + u32::from_be_bytes([0, x, y, z]) as usize;
+        if t & 0x80 != 0 {
+            // 1 = padding, 4 = tags, 6 = picture: lofty handles these well
+            if matches!(t & 0x7f, 1 | 4 | 6) || end > b.len() {
+                return Ok(());
+            }
+            b[at] = t & 0x7f;
+            b.splice(end..end, [0x81, 0, 4, 0].into_iter().chain([0; 1024]));
+            return fs::write(path, b);
+        }
+        at = end;
+    }
+    Ok(())
+}
+
 /// Opens the file's main tag (creating it if needed), lets `f` change it and saves it, keeping
 /// whatever Wax doesn't know and the file's modification date (the library sorts "added" by it).
 pub fn edit_tag(path: &str, f: impl FnOnce(&mut Tag) -> Result<(), String>) -> Result<(), String> {
@@ -380,12 +401,16 @@ pub fn edit_tag(path: &str, f: impl FnOnce(&mut Tag) -> Result<(), String>) -> R
         })?;
     } else {
         let mut file = lofty::read_from_path(p).map_err(|e| e.to_string())?;
+        let file_type = file.file_type();
         if file.primary_tag().is_none() {
             let tt = file.primary_tag_type();
             file.insert_tag(Tag::new(tt));
         }
         let tag = file.primary_tag_mut().ok_or("Couldn't create the tag")?;
         f(tag)?;
+        if file_type == lofty::file::FileType::Flac {
+            pad_flac(p).map_err(|e| e.to_string())?;
+        }
         tag.save_to_path(p, WriteOptions::default()).map_err(|e| e.to_string())?;
     }
     if let Some(t) = mtime {

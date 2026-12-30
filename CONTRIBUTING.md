@@ -55,6 +55,7 @@ Some tests need the network or the real system, and are skipped unless asked for
 | `src/opus.rs` | OPUS for the audio engine |
 | `src/analysis.rs` | Waveform, tempo, key and where the music ends (smart crossfade) |
 | `src/remote.rs`, `src/remote.html` | Phone remote: the page and its server |
+| `src/shrink.rs` | Reduce size: high-resolution FLAC to CD quality |
 | `src/names.rs` | Official English names of Japanese, Chinese and Korean songs (Apple Music, Deezer) |
 | `src/phone.rs`, `src/phone.html` | The phone app's server: signed requests, library, songs (as they are or as MP3), covers; the page of the QR code |
 | `android/` | The phone app (Kotlin + Media3; its interface is `app/src/main/assets/index.html`). Build it with `./gradlew assembleRelease` |

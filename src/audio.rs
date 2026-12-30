@@ -371,6 +371,11 @@ pub fn decode_for_mp3(path: &str) -> Result<(Decoded, u32), String> {
     Ok((Decoded(Buffered::spawn(dec, rate)), rate))
 }
 
+/// Opens a file for converting, at the rate asked for
+pub fn decode_at(path: &str, rate: u32) -> Result<Decoded, String> {
+    Ok(Decoded(Buffered::spawn(SymSource::open(path)?, rate)))
+}
+
 /// Decoder → stereo → output rate, in chunks. Ends when the track ends or nobody listens.
 fn produce(mut dec: SymSource, out_rate: u32, tx: &SyncSender<Vec<f32>>) {
     let in_rate = dec.sample_rate();

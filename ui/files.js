@@ -254,3 +254,45 @@ async function importM3U() {
   const miss = r.paths.length - found.length;
   toast(miss ? `Imported ${found.length} songs (${miss} aren't in your library)` : `Playlist imported: ${found.length} songs`, 4000);
 }
+
+/* ───────────── Reduce size: high-resolution FLAC → CD quality (src/shrink.rs) ───────────── */
+async function reduceSize(a) {
+  if (busy()) return;
+  toast('Looking at the files…');
+  const paths = a.tracks.map(i => S.tracks[i]).filter(t => !t.cue && /\.flac$/i.test(t.path)).map(t => t.path);
+  const list = await invoke('shrink_info', { paths }).catch(() => []);
+  if (!list.length) { toast("There's nothing to reduce: only FLAC songs above CD quality can be made smaller without a difference you'd hear", 6000); return; }
+  const sum = k => list.reduce((n, x) => n + x[k], 0), size = sum('size'), after = sum('after');
+  const kinds = [...new Set(list.map(x => `${x.bits}-bit / ${x.rate / 1000} kHz`))].join(', ');
+  dialog(`<h2>Reduce size</h2><p class="one">${esc(a.title)}</p>
+    <div class="shr"><span>Now</span><i><b style="width:100%"></b></i><span>${fmtSize(size)}</span><span class="sub">${kinds}</span>
+      <span>After</span><i><b style="width:${Math.round(after / size * 100)}%"></b></i><span>≈ ${fmtSize(after)}</span><span class="sub">16-bit / 44.1 kHz</span></div>
+    <p><span>${plural(list.length, 'song', 'songs')}</span> · <b>${`About ${fmtSize(size - after)} less`}</b></p>
+    <p class="sub">They stay FLAC, in CD quality, with the same name, tags, cover and lyrics. Each new file is checked before replacing the old one.</p>
+    <p class="sub">The originals go to the Recycle Bin: the space is freed when you empty it, and after that there's no way back.</p>
+    <div class="btns"><span class="grow"></span><button class="btn btn-ghost" data-d="cancel">Cancel</button><button class="btn btn-green" data-d="go">Reduce</button></div>`);
+  modalBg.onclick = e => {
+    const b = e.target.closest('[data-d]')?.dataset.d;
+    if (b === 'cancel' || e.target === modalBg) closeDialog();
+    else if (b === 'go') { closeDialog(); runReduce(list.map(x => x.path)); }
+  };
+}
+async function runReduce(paths) {
+  const task = startTask('Reducing size'), left = [...paths], errors = [];
+  let done = 0, saved = 0;
+  task.update(0, paths.length);
+  const work = async () => {
+    while (left.length && !task.cancelled) {   // cancelling lets the songs already started finish
+      const p = left.shift();
+      try { saved += await invoke('shrink_song', { path: p }); }
+      catch (e) { errors.push(`${p.split(/[\\/]/).pop()}: ${e}`); }
+      task.update(++done, paths.length);
+    }
+  };
+  await Promise.all([work(), work()]);
+  await rescan({ quiet: true });
+  const msg = `${plural(done - errors.length, 'song reduced', 'songs reduced')} · ${fmtSize(saved)} less`;
+  if (errors.length) console.warn('reduce size', errors);
+  const all = errors.length ? `${msg} · ${plural(errors.length, 'song stayed as it was', 'songs stayed as they were')} (${errors[0]})` : msg;
+  if (Task.cur === task) task.finish(all, 9000); else toast(all, 9000);
+}

@@ -34,6 +34,7 @@ mod party;
 mod phone;
 mod player;
 mod remote;
+mod shrink;
 mod tags;
 mod updater;
 
@@ -358,6 +359,8 @@ fn main() {
             library::append_history_bulk,
             library::write_replaygain,
             library::embed_covers,
+            shrink::shrink_info,
+            shrink::shrink_song,
             library::lyrics_status,
             library::trash_files,
             library::copy_files,

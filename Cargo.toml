@@ -29,6 +29,8 @@ rubato = "0.16"
 rustfft = "6"
 # MP3 encoder (converting when copying to a USB stick / phone)
 mp3lame-encoder = "0.2"
+# FLAC encoder ("Reduce size"), pure Rust
+flac-codec = "1.3"
 # Windows media controls (media keys + media panel)
 souvlaki = "0.8"
 # New-music detection

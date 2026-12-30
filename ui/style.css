@@ -401,6 +401,8 @@ input { font: inherit; }
   .hero h1, .page-h h1 { font-size: 38px; }
 }
 
+.shr { display: grid; grid-template-columns: auto 1fr auto auto; gap: 8px 14px; align-items: center; margin: 14px 0; }
+.dlg .shr .sub { margin: 0; } .dlg .shr + p { margin-bottom: 10px; } .shr i { height: 8px; border-radius: 4px; background: #3a3a3a; overflow: hidden; } .shr b { display: block; height: 100%; background: var(--green); }
 .btn-sm { height: 28px; padding: 0 16px; font-size: 10px; }
 
 /* ═════════════ Funciones nuevas ═════════════ */
