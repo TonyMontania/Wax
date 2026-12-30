@@ -2,7 +2,7 @@
 
 What changed in each version of Wax, as you'd notice it in the app.
 
-## 1.2.0
+## 1.1.4
 
 - **Wax on your phone**: an Android app with your library. It plays the songs from your computer, at home or (if you turn it on and your router allows it) away from home, without accounts or other services, and shows synced lyrics (yours or LRCLIB's), and downloads albums, playlists and songs to listen offline with their tags, cover and lyrics, as they are or as smaller MP3s. Lyrics can be searched, saved as .lrc or embedded in the file from the phone too. Settings → General → Wax on your phone, then scan the QR code
 - **Backup** (Settings → Library): playlists, favorites, stars, plays, settings and images in one file, saved every week by itself and easy to restore
