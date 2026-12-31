@@ -64,9 +64,9 @@ async function runSync(c) {
   const relOf = new Map(), items = [];
   for (const i of new Set(lists.flatMap(l => l.idxs))) {
     const t = S.tracks[i]; if (!t || t.cue) continue;
-    const rel = `${safeName(t._owner || t.artist)}\\${safeName(t.album)}\\${t.path.split(/[\\/]/).pop().replace(/\.[^.]+$/, '')}${ext(t)}`;
+    const rel = `${safeName(t._owner || t.artist)}${SEP}${safeName(t.album)}${SEP}${t.path.split(/[\\/]/).pop().replace(/\.[^.]+$/, '')}${ext(t)}`;
     relOf.set(i, rel);
-    items.push({ from: t.path, to: `${c.dest}\\${rel}`, mp3: convert(t) ? mp3 : null });
+    items.push({ from: t.path, to: `${c.dest}${SEP}${rel}`, mp3: convert(t) ? mp3 : null });
   }
   const m3us = lists.filter(l => l.m3u).map(l => [`${safeName(l.name)}.m3u8`,
     '#EXTM3U\n' + l.idxs.filter(i => relOf.has(i)).map(i => `#EXTINF:${Math.round(S.tracks[i].duration || 0)},${S.tracks[i].artist} - ${S.tracks[i].title}\n${relOf.get(i)}`).join('\n') + '\n']);

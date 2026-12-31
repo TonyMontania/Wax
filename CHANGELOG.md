@@ -50,6 +50,7 @@ What changed in each version of Wax, as you'd notice it in the app.
 - **Ratings in your files**: stars set in MusicBee, foobar2000 or Windows show up in Wax; turn on Settings → Library → Save ratings in the files and Wax's stars go into the songs' tags too (MP3, FLAC, OGG)
 - Editing an MP3's tags no longer drops what Wax doesn't use (ratings from other programs, private data) or all but the last of several genres or artists
 - **Album folders right inside a music folder** (soundtracks, compilations) are one artist and one album, named after the folder, even when each song credits different people in its album-artist tag ("Written by: …")
+- Fixed on macOS and Linux: copying to a folder or USB stick, organizing files, the Folders view, saving images next to the music, CUE sheets and importing M3U playlists used Windows folder separators
 - Fixed: editing the tags of a FLAC whose header ends with a seek table damaged the first instant of the song
 
 ## 1.1.3

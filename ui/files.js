@@ -97,6 +97,7 @@ const patternOptions = cur => {
   return (list.some(x => x.pattern === cur) ? '' : `<option value="${esc(cur)}" selected>Custom: ${esc(cur)}</option>`)
     + list.map(x => `<option value="${esc(x.pattern)}" ${x.pattern === cur ? 'selected' : ''}>${esc(x.name)}</option>`).join('');
 };
+const SEP = navigator.userAgent.includes('Windows') ? '\\' : '/';   // between folders, on this system
 const safeName = s => String(s ?? '').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').replace(/[. ]+$/, '').trim() || '_';
 function rootOf(path) {
   const lp = path.toLowerCase();
@@ -115,8 +116,8 @@ function targetPath(t, pattern) {
     track: t.trackNo ? (multi ? `${t.discNo || 1}-` : '') + String(t.trackNo).padStart(2, '0') : '', disc: t.discNo || 1, year: t.year || '',
   };
   const rel = pattern.split(/[\\/]/).flatMap(seg => seg.replace(/\{([^}]+)\}/g, (_, k) => vals[k.toLowerCase()] ?? '').split('\u0001'))
-    .map(seg => safeName(seg.replace(/^\s*-\s*/, ''))).join('\\');
-  return `${root}\\${rel}${ext}`;
+    .map(seg => safeName(seg.replace(/^\s*-\s*/, ''))).join(SEP);
+  return `${root}${SEP}${rel}${ext}`;
 }
 function organize(idxs, pattern = S.prefs.organizePattern || DEFAULT_PATTERN) {
   const moves = [], seen = new Map(), clashes = [];

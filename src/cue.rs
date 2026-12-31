@@ -120,7 +120,7 @@ fn parse(text: &str) -> Sheet {
 /// The audio file a sheet points at. Sheets often name the original .wav while the
 /// folder holds the compressed copy, so the same name with another extension also counts.
 fn resolve(dir: &Path, name: &str) -> Option<PathBuf> {
-    let p = dir.join(name.replace('/', "\\"));
+    let p = dir.join(crate::library::native(name));
     if p.is_file() {
         return Some(p);
     }

@@ -106,7 +106,7 @@ jobs:
           }
           case "${{ runner.os }}" in
             Windows)
-              mkdir -p smoke && unzip -q out/Wax-portable-*.zip -d smoke
+              pwsh -NoProfile -Command "Expand-Archive -Path out/Wax-portable-*.zip -DestinationPath smoke"
               alive smoke/Wax/Wax.exe
               test -d smoke/Wax/data && echo "OK: portable data folder created"
               ;;

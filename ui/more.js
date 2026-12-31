@@ -40,7 +40,7 @@ async function imagePicker({ kind, key, name }) {
     catch (e) { toast(String(e), 5000); return; }
     (S.prefs[store] ||= {})[id] = true;
     savePrefs();
-    if (toFolder && folder) await invoke('place_image', { from: path, to: `${folder}\\${fileName}` }).catch(e => toast("Couldn't save it in the folder: " + e, 5000));
+    if (toFolder && folder) await invoke('place_image', { from: path, to: `${folder}${SEP}${fileName}` }).catch(e => toast("Couldn't save it in the folder: " + e, 5000));
     if (embed) await embedImage(album, path);
     refreshImages();
     toast(kind === 'album' ? 'Cover changed' : 'Photo changed');

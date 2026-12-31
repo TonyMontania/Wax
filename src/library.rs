@@ -773,6 +773,15 @@ pub struct SyncResult {
     errors: Vec<String>,
 }
 
+/// A path written on any system, with this one's separators
+pub(crate) fn native(p: &str) -> String {
+    if cfg!(windows) {
+        p.replace('/', "\\")
+    } else {
+        p.replace('\\', "/")
+    }
+}
+
 fn rel_key(rel: &str) -> String {
     rel.replace('/', "\\").to_lowercase()
 }
@@ -800,7 +809,7 @@ pub async fn sync_finish(root: String, keep: Vec<String>, playlists: Vec<(String
                 if rel.contains("..") || Path::new(rel).is_absolute() {
                     continue;
                 }
-                let p = root.join(rel);
+                let p = root.join(native(rel));
                 match fs::remove_file(&p) {
                     Ok(()) => {
                         removed += 1;
@@ -1021,8 +1030,8 @@ pub async fn import_m3u(app: AppHandle) -> Result<Option<M3uImport>, String> {
             if line.is_empty() || line.starts_with('#') {
                 continue;
             }
-            let raw = if let Some(rest) = line.strip_prefix("file:///") { percent_decode(rest) } else { line.to_string() };
-            let p = PathBuf::from(raw.replace('/', "\\"));
+            let raw = if let Some(rest) = line.strip_prefix(if cfg!(windows) { "file:///" } else { "file://" }) { percent_decode(rest) } else { line.to_string() };
+            let p = PathBuf::from(native(&raw));
             let full = if p.is_absolute() { p } else { base.join(p) };
             let full = fs::canonicalize(&full).map(|c| c.to_string_lossy().trim_start_matches(r"\\?\").to_string()).unwrap_or_else(|_| full.to_string_lossy().into_owned());
             paths.push(full);

@@ -422,7 +422,7 @@ VIEWS.folders = path => {
   if (!path) {
     return `<div class="page-h"><h1>Folders</h1></div>${roots.length ? `<div class="flist">${roots.map(r => folderRow(r, r, S.tracks.filter(t => t.path.toLowerCase().startsWith(r.toLowerCase())).length, null)).join('')}</div>` : emptyLibrary()}`;
   }
-  const lp = path.toLowerCase() + '\\';
+  const lp = path.toLowerCase() + SEP;
   const subs = new Map(), here = [], all = [];
   S.tracks.forEach((t, i) => {
     if (!t.path.toLowerCase().startsWith(lp)) return;
@@ -436,7 +436,7 @@ VIEWS.folders = path => {
   const root = roots.map(r => r.replace(/[\\/]+$/, '')).filter(r => path.toLowerCase().startsWith(r.toLowerCase())).sort((a, b) => b.length - a.length)[0] || path;
   const crumbs = [[root, root.split(/[\\/]/).pop() || root]];
   let acc = root;
-  for (const seg of path.slice(root.length).split(/[\\/]/).filter(Boolean)) { acc += '\\' + seg; crumbs.push([acc, seg]); }
+  for (const seg of path.slice(root.length).split(/[\\/]/).filter(Boolean)) { acc += SEP + seg; crumbs.push([acc, seg]); }
   lists.set('folder-all', all.sort((a, b) => cmp(S.tracks[a].path, S.tracks[b].path)));
   const T = S.tracks;
   const sortedHere = here.sort((a, b) => ((T[a].discNo || 0) - (T[b].discNo || 0)) || ((T[a].trackNo || 0) - (T[b].trackNo || 0)) || cmp(T[a].path, T[b].path));
@@ -444,12 +444,12 @@ VIEWS.folders = path => {
   return `<div class="page-h"><div class="crumbs">${roots.length > 1 ? `<span class="lnk" data-go="folders">Folders</span><span class="sep">›</span>` : ''}${crumbs.map(([p, n], k) => k === crumbs.length - 1 ? `<b>${esc(n)}</b>` : `<span class="lnk" data-go="folders" data-arg="${esc(p)}">${esc(n)}</span><span class="sep">›</span>`).join('')}</div>
     <div class="row">${all.length ? playBtn('folder-all', 'Play folder') : ''}<span class="sub">${plural(folders.length, 'folder', 'folders')} · ${plural(all.length, 'song', 'songs')}</span><span class="grow"></span>
       <button class="btn btn-ghost btn-sm" data-action="reveal-folder" data-arg="${esc(path)}">Show in Explorer</button></div></div>
-    ${folders.length ? `<div class="flist">${folders.map(f => folderRow(path + '\\' + f.name, f.name, f.n, albumKeyOf(T[f.first]))).join('')}</div>` : ''}
+    ${folders.length ? `<div class="flist">${folders.map(f => folderRow(path + SEP + f.name, f.name, f.n, albumKeyOf(T[f.first]))).join('')}</div>` : ''}
     ${sortedHere.length ? `${folders.length ? secHead('Songs in this folder') : ''}${trackTable('folder', sortedHere, 'songs')}` : ''}`;
 };
 const folderRow = (path, name, n, key) => `<div class="frow" data-go="folders" data-arg="${esc(path)}" data-folder-row="${esc(path)}">
   ${key ? cvHtml(key, 'fcv', 18) : `<span class="fic">${ic('folder', 20)}</span>`}<span class="fn">${esc(name)}</span><span class="m">${plural(n, 'song', 'songs')}</span></div>`;
-const underFolder = path => { const lp = path.toLowerCase() + '\\'; return S.tracks.map((t, i) => [t, i]).filter(([t]) => t.path.toLowerCase().startsWith(lp)).sort((a, b) => cmp(a[0].path, b[0].path)).map(x => x[1]); };
+const underFolder = path => { const lp = path.toLowerCase() + SEP; return S.tracks.map((t, i) => [t, i]).filter(([t]) => t.path.toLowerCase().startsWith(lp)).sort((a, b) => cmp(a[0].path, b[0].path)).map(x => x[1]); };
 view.addEventListener('contextmenu', e => {
   const f = e.target.closest('[data-folder-row]'); if (!f) return;
   const path = f.dataset.folderRow;
@@ -695,12 +695,12 @@ async function copyToFolder(idxs, name) {
       const file = t.path.split(/[\\/]/).pop().replace(/\.[^.]+$/, '') + ext(t);
       let rel = layout === 'flat'
         ? `${String(n + 1).padStart(ts.length > 99 ? 3 : 2, '0')} - ${safeName(t.artist)} - ${safeName(t.title)}${ext(t)}`
-        : `${safeName(t._owner || t.artist)}\\${safeName(t.album)}\\${file}`;
+        : `${safeName(t._owner || t.artist)}${SEP}${safeName(t.album)}${SEP}${file}`;
       if (seen.has(rel.toLowerCase())) return;
       seen.add(rel.toLowerCase()); rels.push([t, rel]);
-      items.push({ from: t.path, to: `${dest}\\${rel}`, mp3: convert(t) ? mp3 : null });
+      items.push({ from: t.path, to: `${dest}${SEP}${rel}`, mp3: convert(t) ? mp3 : null });
     });
-    const list = m3u ? [`${dest}\\${safeName(name)}.m3u8`, '#EXTM3U\n' + rels.map(([t, rel]) => `#EXTINF:${Math.round(t.duration || 0)},${t.artist} - ${t.title}\n${rel}`).join('\n') + '\n'] : null;
+    const list = m3u ? [`${dest}${SEP}${safeName(name)}.m3u8`, '#EXTM3U\n' + rels.map(([t, rel]) => `#EXTINF:${Math.round(t.duration || 0)},${t.artist} - ${t.title}\n${rel}`).join('\n') + '\n'] : null;
     const task = startTask(`${items.some(i => i.mp3) ? 'Converting and copying' : 'Copying'} to ${dest}`); task.kind = 'copy';
     const r = await invoke('copy_files', { items, m3u: list }).catch(e => ({ copied: 0, skipped: 0, errors: [String(e)] }));
     task.finish(`${plural(r.copied, 'file copied', 'files copied')}${r.skipped ? ` · ${r.skipped} were already there` : ''}${r.errors.length ? ` · ${r.errors.length} errors (${r.errors[0]})` : ''}`, 8000);
